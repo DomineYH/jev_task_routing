@@ -111,8 +111,10 @@ models["profiles"] = O(
         roles=O(**{"task-verifier": O(harness="codex", model="gpt-6-astra", effort="high")}),
     ),
 )
-# 2.5.8: quota fallback chains (MODEL-6). Only model strings already used above;
-# each role moves to a different harness first, because quota is usually per harness/account.
+# 2.5.8: quota fallback chains (MODEL-6). Every role falls back to the claude harness (Claude Code).
+# Full model IDs, not aliases, so a new release never changes a resolved setting silently (MODEL-3).
+# Heavy-volume roles use Sonnet: the claude account quota is shared with a Claude Code host.
+# task-verifier and advisor carry a second model so ROLE-7 can skip the author's model.
 def _c(h, m, e):
     return O(harness=h, model=m, effort=e)
 
@@ -123,13 +125,13 @@ models["fallback"] = O(
     wait_if_reset_within_minutes=15,
     max_switches_per_order=2,
     roles=O(
-        planner=[_c("agy", "gemini-3.8-flash", "high"), _c("opencode", "glm-5.3-flash", "high")],
-        implementer=[_c("opencode", "glm-5.3-flash", "high"), _c("agy", "gemini-3.8-flash", "high")],
-        **{"task-verifier": [_c("codex", "gpt-6-astra", "high"), _c("opencode", "glm-5.3-flash", "high")]},
-        inspector=[_c("codex", "gpt-6-astra", "medium"), _c("opencode", "glm-5.3-flash", "high")],
-        researcher=[_c("codex", "gpt-6-astra", "medium"), _c("opencode", "glm-5.3-flash", "high")],
-        tester=[_c("agy", "gemini-3.8-flash", "high"), _c("codex", "gpt-6.1-sol", "high")],
-        advisor=[_c("agy", "gemini-3.8-flash", "high"), _c("opencode", "glm-5.3-flash", "high")],
+        planner=[_c("claude", "claude-opus-5-5", "high")],
+        implementer=[_c("claude", "claude-sonnet-5-5", "high")],
+        **{"task-verifier": [_c("claude", "claude-opus-5-5", "high"), _c("claude", "claude-sonnet-5-5", "high")]},
+        inspector=[_c("claude", "claude-haiku-5-5", "high")],
+        researcher=[_c("claude", "claude-sonnet-5-5", "medium")],
+        tester=[_c("claude", "claude-sonnet-5-5", "medium")],
+        advisor=[_c("claude", "claude-opus-5-5", "xhigh"), _c("claude", "claude-sonnet-5-5", "high")],
     ),
 )
 models["router"] = O(
@@ -146,7 +148,7 @@ models["adapters"] = O(
     codex=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], quota_scope="harness", notes="verify effort strings against the installed codex adapter"),
     agy=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], quota_scope="harness", notes="verify against the installed agy adapter"),
     opencode=O(efforts=["low", "medium", "high", "max"], launch_channels=["herdr_pane"], quota_scope="harness", notes="'max' used by tester in shipped settings; confirm the adapter accepts it; must be started in its TUI"),
-    claude=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], quota_scope="harness", notes="same harness as a Claude Code host: still a Herdr pane, never the host's Agent/subagent tool (ORDER-9)"),
+    claude=O(efforts=["low", "medium", "high", "xhigh", "max"], launch_channels=["herdr_pane"], quota_scope="harness", notes="same harness as a Claude Code host: still a Herdr pane, never the host's Agent/subagent tool (ORDER-9); efforts per Claude Code model-config docs (Opus/Sonnet/Haiku 5.5: low..max), launch with --model <id> --effort <level>; quota is the host's account quota too"),
 )
 models["version"] = "1.2.0"
 models["requires_policy_version"] = ">=2.5.8"

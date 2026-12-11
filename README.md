@@ -230,19 +230,33 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
      "wait_if_reset_within_minutes": 15, // 리셋이 이 시간 안이면 바꾸지 않고 기다렸다가 같은 모델로 1회 재시도
      "max_switches_per_order": 2,
      "roles": {
-       "planner":       [ {"harness": "agy",      "model": "gemini-3.8-flash", "effort": "high"},
-                          {"harness": "opencode", "model": "glm-5.3-flash",    "effort": "high"} ],
-       "implementer":   [ {"harness": "opencode", "model": "glm-5.3-flash",    "effort": "high"},
-                          {"harness": "agy",      "model": "gemini-3.8-flash", "effort": "high"} ],
-       "task-verifier": [ {"harness": "codex",    "model": "gpt-6-astra",      "effort": "high"},
-                          {"harness": "opencode", "model": "glm-5.3-flash",    "effort": "high"} ]
-       // inspector, researcher, tester, advisor ...
+       "planner":       [ {"harness": "claude", "model": "claude-opus-5-5",   "effort": "high"} ],
+       "implementer":   [ {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "high"} ],
+       "task-verifier": [ {"harness": "claude", "model": "claude-opus-5-5",   "effort": "high"},
+                          {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "high"} ],
+       "inspector":     [ {"harness": "claude", "model": "claude-haiku-5-5",  "effort": "high"} ],
+       "researcher":    [ {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "medium"} ],
+       "tester":        [ {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "medium"} ],
+       "advisor":       [ {"harness": "claude", "model": "claude-opus-5-5",   "effort": "xhigh"},
+                          {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "high"} ]
      }
    },
-   "adapters": { "codex": { "quota_scope": "harness", ... } }   // harness: 한 모델이 막히면 그 하네스 전체를 소진으로 봄 · model: 그 모델만
+   "adapters": { "claude": { "efforts": ["low","medium","high","xhigh","max"], "quota_scope": "harness", ... } }
+   // quota_scope harness: 한 모델이 막히면 그 하네스 전체를 소진으로 봄 · model: 그 모델만
    ```
 
-   - 기본 체인은 이 파일에 이미 있는 모델 문자열만 쓰고, **첫 후보는 원래와 다른 하네스**로 둡니다. 사용량 한도는 보통 계정·하네스 단위라 같은 하네스의 다른 모델로는 피하지 못하기 때문입니다. 실제로 쓰는 요금제에 맞게 고치세요(예: `claude` 하네스 후보 추가).
+   | 역할 | 대체 모델 · effort | 이유 |
+   |---|---|---|
+   | planner | Opus 5.5 · high | 설계 판단·트레이드오프가 핵심이고 호출 횟수가 적음 |
+   | implementer | Sonnet 5.5 · high | 토큰을 가장 많이 쓰는 역할. 코딩 성능이 좋으면서 호스트와 같은 계정 한도를 덜 소모 |
+   | task-verifier | Opus 5.5 · high → Sonnet 5.5 · high | 미묘한 결함을 잡는 검토라 Opus. 구현자가 Sonnet으로 대체된 경우에도 다른 모델이 됨. 작성자가 Opus면 Sonnet으로(ROLE-7) |
+   | inspector | Haiku 5.5 · high | 범위가 정해진 저장소 사실 조회(코드·호출자·테스트 위치) — 작은 모델로 충분, effort로 꼼꼼함 보강 |
+   | researcher | Sonnet 5.5 · medium | 공식 출처 판별과 요약 — 범용 모델이면 충분 |
+   | tester | Sonnet 5.5 · medium | 정해진 검사 실행과 실제 결과 보고 — 판단보다 실행 위주 |
+   | advisor | Opus 5.5 · xhigh → Sonnet 5.5 · high | 결정 하나에 대한 두 번째 의견, 호출 드묾. planner가 Opus로 대체돼 그 계획을 자문할 땐 Sonnet으로(ROLE-7) |
+
+   - 기본 체인은 모든 역할을 **`claude` 하네스(Claude Code)** 로 보냅니다. 모델은 별칭(`opus`)이 아닌 전체 ID로 적어, 새 모델이 나와도 해석 결과가 조용히 바뀌지 않게 합니다(MODEL-3). 실행은 pane에서 `claude --model <id> --effort <level>`.
+   - **주의**: Claude Code 호스트와 claude 워커는 같은 계정 사용량을 나눠 씁니다. 대체가 길어지면 호스트까지 멈출 수 있어 토큰을 많이 쓰는 역할은 Sonnet/Haiku로 두었습니다. 문서상 Opus 별도 한도가 명시돼 있지 않아 `quota_scope`는 `harness`입니다 — claude 하네스가 소진되면 모든 역할이 BLOCKED가 됩니다. Fable 5.2는 사용량 크레딧이 필요할 수 있어 기본 체인에 넣지 않았습니다.
    - **판단 기준**: pane 출력이나 하네스 종료 메시지에서 사용량 한도(usage limit, quota exceeded, 쿼터 사유의 429 등)를 호스트가 직접 확인했을 때만. 느림, 메시지 없는 heartbeat 타임아웃, preflight 실패, 도구 없음, 인증 오류, 테스트 실패는 해당하지 않습니다.
    - **후보 건너뛰기**: 이미 소진된 하네스/모델, 어댑터 preflight 실패, 방금 실패한 설정과 같은 것. task-verifier·advisor는 검토 대상을 만든 모델과 같은 후보를 다른 후보가 남아 있는 한 건너뜁니다(ROLE-7). effort는 후보마다 따로 적으며 변환하지 않습니다.
    - **재실행**: 새 Herdr pane, `order_revision + 1`, 목표·범위·testing_mode·playbook은 그대로. 구현자는 **마지막 커밋 단위부터** 이어 가고(QUAL-4), 멈춘 pane의 커밋 안 된 변경은 진단용으로만 기록하고 수락하지 않습니다. 검토·자문·조사·테스트는 처음부터 다시 합니다.
@@ -253,8 +267,8 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
    ```bash
    python3 .routing/resolve_models.py --fallbacks                                   # 역할별 대체 체인과 각 후보의 preflight 결과
    python3 .routing/resolve_models.py --role implementer --exhausted codex           # codex가 소진됐을 때 구현자가 쓸 모델
-   python3 .routing/resolve_models.py --role task-verifier --exhausted agy \
-       --author opencode:glm-5.3-flash                                              # 구현자가 이미 glm으로 대체됐다면 검토자는 다른 모델 우선
+   python3 .routing/resolve_models.py --role advisor --exhausted codex \
+       --author claude:claude-opus-5-5                                              # 자문 대상이 Opus 작성물이면 advisor는 Sonnet으로
    ```
 3. **API 키** — `models.json#/router/api_key_env`에 적힌 변수(기본 `TYPESAFE_API_KEY`)를 `export` (셸 프로필이나 시크릿 매니저에; `.env`를 커밋하지 마세요). 그 뒤 `--ping`으로 확인.
 4. **커밋** — `git add .routing CLAUDE.md|AGENTS.md .gitignore && git commit`
@@ -310,8 +324,9 @@ task_record는 `.routing/tasks/<task_id>.json`에 저장합니다(`templates.tas
 ### 예시: 구현 중 codex 사용량 소진 (대체 모델 발동)
 
 - implementer pane(codex/gpt-6.1-sol)에 "usage limit reached, resets in 3h" 메시지 → 호스트가 pane에서 직접 확인하고 `quota_exhaustions`에 `{harness: codex, scope: harness, reset_at: ...}` 기록. 리셋이 15분 안이 아니므로 기다리지 않음
-- `resolve_models.py --role implementer --exhausted codex` → 1순위 `opencode/glm-5.3-flash/high` 사용 가능 → 모드 `auto`라 새 pane에서 같은 지시서를 revision 2로 재발행. 이미 커밋된 단위 2개는 유지, 커밋 안 된 변경은 `uncommitted_changes_ref`에 저장만
-- 이후 검토: task-verifier 기본값은 agy/gemini라 그대로. agy까지 소진됐다면 `--author opencode:glm-5.3-flash`로 해석해 glm 대신 codex 후보를 고르는데, codex도 소진 상태라 glm만 남음 → 같은 모델이라도 **다른 세션**이면 독립 검토는 성립(ROLE-7)하므로 glm으로 진행하고 기록
+- `resolve_models.py --role implementer --exhausted codex` → `claude/claude-sonnet-5-5/high` → 모드 `auto`라 새 pane(`claude --model claude-sonnet-5-5 --effort high`)에서 같은 지시서를 revision 2로 재발행. 이미 커밋된 단위 2개는 유지, 커밋 안 된 변경은 `uncommitted_changes_ref`에 저장만
+- 검토: task-verifier 기본값은 agy/gemini라 그대로. agy도 소진됐다면 `--author claude:claude-sonnet-5-5`로 해석 → 1순위 Opus 5.5가 작성자와 다르므로 그대로 Opus로 검토
+- 같은 과제에서 advisor가 codex 소진으로 대체될 때, 자문 대상이 Opus로 대체된 planner의 계획이면 `--author claude:claude-opus-5-5` → Opus를 건너뛰고 Sonnet 5.5 · high
 - 다음 과제의 implementer는 codex 소진 기록이 끝난 뒤 다시 codex/gpt-6.1-sol로 해석됨
 
 ## 코드 품질과 playbook (QUAL)
