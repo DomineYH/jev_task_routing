@@ -8,10 +8,48 @@
 - **모든 위임 역할은 Herdr pane으로 띄운다.** 호스트와 같은 하네스(claude)에 설정된 역할도 예외가 아니다. 호스트 하네스의 Agent/서브에이전트/백그라운드 실행 도구는 역할 실행 채널이 아니며(ORDER-9), 호스트 자신의 읽기 전용 조사(8파일 상한)에만 쓴다. 지시서에 `launch_channel=herdr_pane`을 적고 띄운 직후 `pane_id`를 채운다.
 - 해당 역할에 필요한 도구(파일 읽기·검색, researcher는 웹 접근)가 pane에 있는지 먼저 확인한다(`evidence_orders.tool_preflight`). 없으면 그 역할은 BLOCKED이고, 호스트가 대신 기억으로 답하지 않는다(EVID-7).
 
+## 1-1. 작업 위치와 브랜치 (ORDER-11)
+지시서마다 어디서 일하는지 `workspace`에 적는다(`location`, `worktree_path`, `branch`, `base_ref`, `commit`). 기준은 지시서 목적이다.
+
+| 지시서 | 위치 | 브랜치 |
+|---|---|---|
+| inspector · researcher · planner · advisor · 배포 후 tester | 호스트 체크아웃(읽기 전용) | 없음 |
+| implementer — 쓰는 워커가 하나여도 | 새 worktree | `jev/<task_id>-<slug>` (최신 기본 브랜치에서) |
+| implementer — 병렬 스트림 | 스트림마다 새 worktree | `jev/<task_id>--<stream>` |
+| 수리 · 사용량 소진 재실행 | 기존 worktree 그대로 (이전 pane이 멈춘 뒤) | 같은 브랜치 |
+| prototype | 새 worktree | `proto/<task_id>-<slug>` — 머지 금지, 결정 뒤 삭제 |
+| emergency | 새 worktree (실제 배포된 리비전에서) | `hotfix/<task_id>-<slug>` |
+| task-verifier · 특수 검사 tester | 대상 커밋으로 고정한 detached worktree | 없음 |
+| 통합(스트림이 둘 이상일 때만) | 통합 worktree | `jev/<task_id>` |
+
+- 호스트 체크아웃에서는 아무도 제품 파일을 고치지 않는다(AUTH-1). 동시에 진행 중인 두 작성자는 worktree를 공유하지 않는다(SAFE-4).
+- 검토자는 구현자 worktree를 읽지 않는다. 움직이지 않는 커밋을 따로 체크아웃해 본다.
+- 보고서 경로(`.routing/evidence/<order_id>.json`)는 호스트 체크아웃에 있다. 지시서에 절대 경로로 적어 준다.
+
+```bash
+ROOT=~/.herdr/worktrees; REPO=$(basename "$(git rev-parse --show-toplevel)")
+git worktree add -b jev/T-123-webhook-retry "$ROOT/$REPO/jev/T-123-webhook-retry" origin/main   # 작성자
+git worktree add --detach "$ROOT/$REPO/O-7" <reviewed_sha>                                       # 검토·특수 검사
+```
+
+## 1-2. Herdr tab 배치 (ORDER-12)
+- workspace는 저장소 하나에 하나. 호스트는 자기 tab에만 있고, 워커 pane을 호스트 tab에 열지 않는다.
+- **그룹 하나 = tab 하나.** 기본 그룹은 과제(`group_id = task_id`)다. 사용자가 여러 과제를 "같은 그룹"으로 묶으라고 할 때만 `group_id`를 공유한다.
+- 그룹의 첫 지시서는 tab을 만들고 그 루트 pane에서 워커를 띄운다. 이후 지시서는 그 tab 안의 pane을 나눈다. 다른 tab이나 workspace에 열지 않는다.
+
+```bash
+herdr tab create --workspace <ws> --cwd <작업 위치> --label "T-123 웹훅 재시도" --no-focus   # .result.root_pane.pane_id
+herdr pane split <같은 tab의 pane> --direction right --cwd <작업 위치> --no-focus            # .result.pane.pane_id
+```
+
+- `herdr worktree create`는 쓰지 않는다. worktree를 별도 workspace로 열어 그룹이 흩어진다.
+- tab이 붐비면 결과를 회수한 pane을 닫는다. 같은 그룹에 두 번째 tab을 만들지 않는다. 자기 산출물 검토에 pane을 재사용하지 않는다(ROLE-7).
+- 지시서에 `herdr_tab_id`(발행 시)와 `pane_id`(띄운 직후)를, task_record에 `group_id`·`herdr_tab_id`를 적는다.
+
 ## 2. 워커 재사용과 분할
 - 새 작업에는 기존 pane을 재사용해도 된다. 단, **자기 산출물을 검토하는 데는 절대 재사용하지 않는다**(ROLE-7).
 - 구현 작업은 독립적으로 움직일 수 있는 조각일 때만 나눈다. 하나의 implementer로 끝낼 수 있으면 하나만 쓴다. 이 "최소화"는 구현 워커에만 해당하며, 워크플로가 요구하는 검토자·테스터 수는 줄이지 않는다(WF-2, WF-3).
-- Git 저장소에서 동시에 쓰는 워커들에게는 각각 별도 worktree를 준다. 두 작성자가 체크아웃을 공유하지 않는다(SAFE-4).
+- 작업 위치와 브랜치는 §1-1을 따른다. 쓰는 워커는 하나여도 자기 worktree를 받는다(ORDER-11, SAFE-4).
 
 ## 3. 지시 전달
 - pane에 보내는 것은 작업 지시서 하나다: `templates.work_order`의 필수 필드(목표, 수용 기준, 입력 참조와 버전, 읽기/쓰기 범위, 허용 행동, 제약과 재량, 중단 조건, 산출물, 보고 경로)와 관련 verification_plan 항목, 공유 제약만 보낸다(ORDER-2). 정책 전문·이 문서·호스트 프롬프트는 보내지 않는다(ENF-7).
@@ -41,4 +79,6 @@
 
 ## 7. 정리와 마무리
 - 이 작업을 위해 만든 pane·worktree·임시 자원은 더 이상 필요 없을 때 해제한다. 기존 작업과 아직 전달되지 않은 아티팩트는 보존한다.
+- worktree는 수락 후 머지되거나 폐기된 뒤 `git worktree remove`로 지운다. 커밋 안 된 변경이 있으면 지우지 않고 보고한다. 브랜치는 머지될 때까지 두고, `proto/` 브랜치는 결정 뒤 지운다. push·PR·머지·원격 브랜치 삭제는 승인이 있어야 한다(AUTH-4).
+- 그룹이 수락·정리되면 그 tab을 닫는다.
 - 마무리 보고는 다음 네 항목으로 쓴다: 완료된 것 / 검증 증거(명령·대상 리비전·결과 참조) / 미해결·미검증 항목 / 아직 유지 중인 pane과 worktree.

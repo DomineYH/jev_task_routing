@@ -630,6 +630,7 @@ enums = O(
     rollout_status=["not_performed", "ready_to_merge", "merged", "deployed", "production_verified"],
     order_purpose=sorted({p for r in roles.values() for p in r["order_purposes"]}),
     launch_channel=["herdr_pane"],
+    work_location=["host_checkout", "worktree", "detached_worktree"],  # 2.5.9 (ORDER-11)
     evidence_label=verification["evidence"]["labels"],
     external_contract_status=["unverified", "verified", "not_applicable"],
     evidence_order_skip_reason=["gap_already_closed_by_host_read", "valid_prior_evidence_reused", "trigger_false_positive", "tool_unavailable_in_worker_session"],
@@ -644,7 +645,7 @@ enums = O(
 # --------------------------------------------------------------------------
 # Templates (verbatim) + new request template.
 # --------------------------------------------------------------------------
-VERSION = "2.5.8-draft"
+VERSION = "2.5.9-draft"
 task_record = copy.deepcopy(src["task_record_template"])
 task_record["policy_version"] = VERSION
 task_record["inherited_risk_floor"] = None  # NEW in 2.5.0: previously referenced but had no slot
@@ -655,6 +656,8 @@ task_record["design_note"] = None  # NEW in 2.5.6 (QUAL-2); shape in code_qualit
 task_record["consultations_evaluated"] = O(advisor_triggers=[], issued=[], skipped=[])  # NEW in 2.5.6 (ROLE-9)
 task_record["quota_exhaustions"] = []  # NEW in 2.5.8 (MODEL-6)
 task_record["model_fallbacks"] = []  # NEW in 2.5.8 (MODEL-6)
+task_record["group_id"] = None  # NEW in 2.5.9 (ORDER-12): task_id unless the user groups tasks
+task_record["herdr_tab_id"] = None  # NEW in 2.5.9 (ORDER-12)
 
 evidence_packet = copy.deepcopy(src["evidence_preparation"]["template"])
 evidence_packet["external_contracts"] = O(status="not_applicable", refs=[])  # NEW in 2.5.1: researcher trigger RES-1
@@ -674,7 +677,11 @@ templates = O(
         specialist_question=None,
     ),
     evidence_packet=evidence_packet,
-    work_order=O(list(src["work_order_contract"]["work_order_template"].items()) + [("launch_channel", "herdr_pane"), ("pane_id", None), ("playbook_ref", None), ("design_note_ref", None)]),
+    work_order=O(
+        [(k, (O(location=None, worktree_path=None, branch=None, base_ref=None, commit=None) if k == "workspace" else v))  # 2.5.9: object (ORDER-11)
+         for k, v in src["work_order_contract"]["work_order_template"].items()]
+        + [("launch_channel", "herdr_pane"), ("herdr_tab_id", None), ("pane_id", None), ("playbook_ref", None), ("design_note_ref", None)]
+    ),
     worker_question=copy.deepcopy(src["question_protocol"]["question_template"]),
     task_record=task_record,
     # NEW in 2.5.6: what an implementer and a task-verifier hand back (QUAL-9, QUAL-10)
@@ -746,6 +753,7 @@ cfg["provenance"] = O(
         "2.5.6: new code_quality and playbooks sections (QUAL-1..11), templates.worker_report and templates.review_report, work_order.playbook_ref/design_note_ref, task_record.playbook_id/design_note; stage summaries updated; no new stage, role or Jev question",
         "2.5.3: document precedence (AUTH-7), host never writes product code (AUTH-1), delegation.liveness with heartbeat/exit-without-report handling (ORDER-8), independence wording 'different model preferred, not sufficient' (ROLE-7), minimal-worker rule scoped to implementation workers (WF-2)",
         "2.5.7: playbook steps, report evidence and notes move to playbooks/<id>.md (Markdown + frontmatter), installed to .routing/playbooks/; playbooks.catalog keeps only id -> path; task_record gains playbook_sha256; modifiers gain five checks from the former per-type notes; no stage, role, workflow, threshold or Jev question changed",
+        "2.5.9: work location (ORDER-11) and Herdr pane grouping (ORDER-12): delegation.work_location and delegation.herdr_layout; work_order.workspace becomes an object and gains herdr_tab_id; task_record gains group_id and herdr_tab_id; enums.work_location; no stage, role, workflow, threshold, model setting or Jev question changed",
         "2.5.8: quota fallback (MODEL-6): models.json gains fallback chains per role and adapters.*.quota_scope; model_routing.fallback states signals, skip rules, relaunch and records; task_record gains quota_exhaustions and model_fallbacks; no stage, role, workflow, threshold or Jev question changed",
     ],
 )
@@ -844,6 +852,50 @@ cfg["delegation"] = O(
         host_native_delegation_tools="Agent/subagent/Task tools of the host harness are not a launch channel for delegated roles; they may be used only for the host's own read-only intake within host_self_inspection_cap, never to perform a role's work",
         future_option_B="read-only roles on a registered tool-restricted subagent definition — disabled; preconditions listed in ROUTING_POLICY.md ORDER-9",
     ),
+    # NEW in 2.5.9: where each order works (ORDER-11)
+    work_location=O(
+        worktree_root="~/.herdr/worktrees",
+        worktree_path="<worktree_root>/<repo>/<branch>; detached: <worktree_root>/<repo>/<order_id>",
+        create_with="git worktree add (never herdr worktree create: it opens a separate workspace, ORDER-12)",
+        by_purpose=O(
+            repository_evidence=O(location="host_checkout", branch=None),
+            external_research=O(location="host_checkout", branch=None),
+            planning=O(location="host_checkout", branch=None),
+            technical_consultation=O(location="host_checkout", branch=None),
+            post_deployment_check=O(location="host_checkout", branch=None),
+            implementation=O(location="worktree", branch="jev/<task_id>-<slug>", base="latest default branch",
+                             parallel_streams="one worktree each, branch jev/<task_id>--<stream>"),
+            repair=O(location="worktree", branch="same as the order it repairs", note="same worktree, only after the previous pane has stopped"),
+            prototype=O(location="worktree", branch="proto/<task_id>-<slug>", base="latest default branch", note="never merged; deleted after the decision (WF-4)"),
+            independent_review=O(location="detached_worktree", commit="the reviewed commit", note="never the implementer's worktree"),
+            special_test=O(location="detached_worktree", commit="the candidate commit"),
+        ),
+        emergency=O(branch="hotfix/<task_id>-<slug>", base="the actually deployed revision (WF-5)"),
+        quota_relaunch="same worktree and branch as the stopped order (MODEL-6)",
+        report_paths="evidence/review/consultation reports stay in the host checkout's .routing/evidence/; give the worker the absolute path",
+        integration=O(single_stream="the stream branch is the integration branch", several_streams="host merges accepted stream branches in an integration worktree on jev/<task_id> and reruns current-head checks (VER-10)"),
+        cleanup=O(
+            worktree="remove after acceptance and merge, or abandonment; never while it has uncommitted changes — list it in the closing report",
+            branch="keep until merged; delete prototype branches after the decision",
+            authorization="local worktrees and branches need none; push, PR, merge and remote branch deletion need explicit authorization (AUTH-4)",
+        ),
+        record="work_order.workspace {location, worktree_path, branch, base_ref, commit}",
+        rule_refs=["ORDER-11", "SAFE-4", "AUTH-1", "AUTH-4"],
+    ),
+    # NEW in 2.5.9: Herdr tabs (ORDER-12)
+    herdr_layout=O(
+        workspace="one per repository",
+        host_tab="the host keeps its own tab; no worker pane opens there",
+        group="task_id by default; several tasks share a group only when the user says so (task_record.group_id)",
+        tab_per_group="every order of a group opens its pane in that group's tab, and no other",
+        first_order='herdr tab create --workspace <ws> --cwd <work location> --label "<group_id> <short title>" --no-focus  (root pane = the worker)',
+        later_orders="herdr pane split <a pane in the group tab> --direction right --cwd <work location> --no-focus",
+        crowded_tab="close panes whose results were collected; never open a second tab for the same group",
+        pane_reuse="ROLE-7: never for reviewing that pane's own output",
+        record=["work_order.herdr_tab_id (at issuance)", "work_order.pane_id (after launch)", "task_record.group_id", "task_record.herdr_tab_id"],
+        close_tab="when the group is accepted and cleaned up",
+        rule_refs=["ORDER-9", "ORDER-12"],
+    ),
     liveness=O(
         completion_signals=["RESULT_SUBMITTED", "NEEDS_DECISION", "BLOCKED", "heartbeat_timeout"],
         heartbeat_interval_ms=600000,
@@ -853,7 +905,7 @@ cfg["delegation"] = O(
         host_actions_forbidden_while_waiting=["product code edits", "a second writer on the same mutable resources", "accepting the task"],
         minimal_implementation_workers="one implementer per independently movable piece; never fewer reviewers than the workflow requires (WF-2, WF-3)",
     ),
-    rule_refs=["AUTH-2", "AUTH-3", "ORDER-1", "ORDER-8", "ORDER-9", "Q-1"],
+    rule_refs=["AUTH-2", "AUTH-3", "ORDER-1", "ORDER-8", "ORDER-9", "ORDER-11", "ORDER-12", "Q-1"],
 )
 cfg["work_order"] = O(
     required_fields=["task_id", "order_id", "order_revision", "role_id", "purpose", "objective", "acceptance_criteria", "input_refs", "input_version", "read_scope", "write_scope", "allowed_actions", "stop_conditions", "deliverable", "report_to", "launch_channel"],
@@ -865,9 +917,11 @@ cfg["work_order"] = O(
         playbook_ref="required for implementation/repair/prototype orders when playbooks.select names a playbook; null otherwise (QUAL-1)",
         design_note_ref="required for implementation orders when code_quality.design_note.required_when holds (QUAL-2)",
         pane_id="null at issuance; the host fills the Herdr pane id immediately after launch (ORDER-9)",
+        workspace="object {location, worktree_path, branch, base_ref, commit} per delegation.work_location (ORDER-11); null only in records written before 2.5.9",
+        herdr_tab_id="the group's tab, set at issuance (ORDER-12)",
     ),
     empty_semantics=O(write_scope="no target writes", allowed_actions="no executable or external side effects"),
-    rule_refs=["ORDER-1", "ORDER-2", "ORDER-3", "ORDER-4", "ORDER-5", "ORDER-9", "ORDER-10", "QUAL-1", "QUAL-2"],
+    rule_refs=["ORDER-1", "ORDER-2", "ORDER-3", "ORDER-4", "ORDER-5", "ORDER-9", "ORDER-10", "ORDER-11", "ORDER-12", "QUAL-1", "QUAL-2"],
 )
 cfg["jev"] = jev
 cfg["decision"] = decision
