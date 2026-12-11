@@ -111,6 +111,29 @@ models["profiles"] = O(
         roles=O(**{"task-verifier": O(harness="codex", model="gpt-6-astra", effort="high")}),
     ),
 )
+# 2.5.8: quota fallback chains (MODEL-6). Every role falls back to the claude harness (Claude Code).
+# Full model IDs, not aliases, so a new release never changes a resolved setting silently (MODEL-3).
+# Heavy-volume roles use Sonnet: the claude account quota is shared with a Claude Code host.
+# task-verifier and advisor carry a second model so ROLE-7 can skip the author's model.
+def _c(h, m, e):
+    return O(harness=h, model=m, effort=e)
+
+
+models["fallback"] = O(
+    description="Declared substitutes for a delegated role whose harness/model hit a usage limit (MODEL-6). Tried in order; never improvised.",
+    mode="auto",
+    wait_if_reset_within_minutes=15,
+    max_switches_per_order=2,
+    roles=O(
+        planner=[_c("claude", "claude-opus-5-5", "high")],
+        implementer=[_c("claude", "claude-sonnet-5-5", "high")],
+        **{"task-verifier": [_c("claude", "claude-opus-5-5", "high"), _c("claude", "claude-sonnet-5-5", "high")]},
+        inspector=[_c("claude", "claude-haiku-5-5", "high")],
+        researcher=[_c("claude", "claude-sonnet-5-5", "medium")],
+        tester=[_c("claude", "claude-sonnet-5-5", "medium")],
+        advisor=[_c("claude", "claude-opus-5-5", "xhigh"), _c("claude", "claude-sonnet-5-5", "high")],
+    ),
+)
 models["router"] = O(
     provider=src["jev"]["provider"],
     base_url=src["jev"]["base_url"],
@@ -122,13 +145,14 @@ models["router"] = O(
     availability_reverified=False,
 )
 models["adapters"] = O(
-    codex=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], notes="verify effort strings against the installed codex adapter"),
-    agy=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], notes="verify against the installed agy adapter"),
-    opencode=O(efforts=["low", "medium", "high", "max"], launch_channels=["herdr_pane"], notes="'max' used by tester in shipped settings; confirm the adapter accepts it; must be started in its TUI"),
-    claude=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], notes="same harness as a Claude Code host: still a Herdr pane, never the host's Agent/subagent tool (ORDER-9)"),
+    codex=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], quota_scope="harness", notes="verify effort strings against the installed codex adapter"),
+    agy=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], quota_scope="harness", notes="verify against the installed agy adapter"),
+    opencode=O(efforts=["low", "medium", "high", "max"], launch_channels=["herdr_pane"], quota_scope="harness", notes="'max' used by tester in shipped settings; confirm the adapter accepts it; must be started in its TUI"),
+    claude=O(efforts=["low", "medium", "high", "xhigh", "max"], launch_channels=["herdr_pane"], quota_scope="harness", notes="same harness as a Claude Code host: still a Herdr pane, never the host's Agent/subagent tool (ORDER-9); efforts per Claude Code model-config docs (Opus/Sonnet/Haiku 5.5: low..max), launch with --model <id> --effort <level>; quota is the host's account quota too"),
 )
-models["version"] = "1.1.0"
-models["rule_refs"] = ["MODEL-1", "MODEL-3", "MODEL-5", "ORDER-9"]
+models["version"] = "1.2.0"
+models["requires_policy_version"] = ">=2.5.8"
+models["rule_refs"] = ["MODEL-1", "MODEL-3", "MODEL-5", "MODEL-6", "ORDER-9"]
 
 # --------------------------------------------------------------------------
 # Jev: questions verbatim; everything else compact.
@@ -620,7 +644,7 @@ enums = O(
 # --------------------------------------------------------------------------
 # Templates (verbatim) + new request template.
 # --------------------------------------------------------------------------
-VERSION = "2.5.7-draft"
+VERSION = "2.5.8-draft"
 task_record = copy.deepcopy(src["task_record_template"])
 task_record["policy_version"] = VERSION
 task_record["inherited_risk_floor"] = None  # NEW in 2.5.0: previously referenced but had no slot
@@ -629,6 +653,8 @@ task_record["playbook_id"] = None  # NEW in 2.5.6 (QUAL-1)
 task_record["playbook_sha256"] = None  # NEW in 2.5.7 (QUAL-1): hash of the playbook file rendered
 task_record["design_note"] = None  # NEW in 2.5.6 (QUAL-2); shape in code_quality.design_note.fields
 task_record["consultations_evaluated"] = O(advisor_triggers=[], issued=[], skipped=[])  # NEW in 2.5.6 (ROLE-9)
+task_record["quota_exhaustions"] = []  # NEW in 2.5.8 (MODEL-6)
+task_record["model_fallbacks"] = []  # NEW in 2.5.8 (MODEL-6)
 
 evidence_packet = copy.deepcopy(src["evidence_preparation"]["template"])
 evidence_packet["external_contracts"] = O(status="not_applicable", refs=[])  # NEW in 2.5.1: researcher trigger RES-1
@@ -720,6 +746,7 @@ cfg["provenance"] = O(
         "2.5.6: new code_quality and playbooks sections (QUAL-1..11), templates.worker_report and templates.review_report, work_order.playbook_ref/design_note_ref, task_record.playbook_id/design_note; stage summaries updated; no new stage, role or Jev question",
         "2.5.3: document precedence (AUTH-7), host never writes product code (AUTH-1), delegation.liveness with heartbeat/exit-without-report handling (ORDER-8), independence wording 'different model preferred, not sufficient' (ROLE-7), minimal-worker rule scoped to implementation workers (WF-2)",
         "2.5.7: playbook steps, report evidence and notes move to playbooks/<id>.md (Markdown + frontmatter), installed to .routing/playbooks/; playbooks.catalog keeps only id -> path; task_record gains playbook_sha256; modifiers gain five checks from the former per-type notes; no stage, role, workflow, threshold or Jev question changed",
+        "2.5.8: quota fallback (MODEL-6): models.json gains fallback chains per role and adapters.*.quota_scope; model_routing.fallback states signals, skip rules, relaunch and records; task_record gains quota_exhaustions and model_fallbacks; no stage, role, workflow, threshold or Jev question changed",
     ],
 )
 cfg["precedence"] = O(
@@ -763,7 +790,38 @@ cfg["model_routing"] = O(
     on_incompatible_adapter_combination="BLOCKED",
     preserve_strings_verbatim=True,
     record_source_per_field=True,
-    rule_refs=["MODEL-1", "MODEL-2", "MODEL-3", "MODEL-5"],
+    fallback=O(  # NEW in 2.5.8 (MODEL-6)
+        settings="models.json#/fallback",
+        trigger="quota_exhausted",
+        quota_signals=[
+            "the worker pane shows a usage-limit / quota-exceeded / rate-limit message from the harness or provider",
+            "the harness exits or a provider call fails with a quota or usage-limit error (e.g. HTTP 429 with a quota reason)",
+        ],
+        not_quota_signals=["slowness or a heartbeat timeout without a quota message (ORDER-8)", "static or launch preflight failure (MODEL-3)", "missing tool in the worker session (EVID-7)", "authentication or permission error", "failing check or test"],
+        confirm_in="the pane output or the harness exit itself; a worker's narrative alone is not confirmation",
+        exhaustion_scope="adapters.<harness>.quota_scope: harness (default) or model",
+        exhaustion_lasts="until the reported reset time, else until the task ends",
+        skip_candidate_when=[
+            "its harness (scope harness) or harness+model (scope model) is recorded in task_record.quota_exhaustions",
+            "it fails static preflight against adapters (MODEL-3)",
+            "it equals the settings that just failed",
+            "role is task-verifier or advisor and it matches the harness+model that authored the work under review, while another usable candidate remains (ROLE-7)",
+        ],
+        modes=O(auto="relaunch on the first usable candidate; name the switch in the next report to the user", ask="present the usable candidates to the user and wait", off="mark the order BLOCKED"),
+        prompt_override_roles="ask",
+        relaunch=O(
+            channel="new herdr_pane (ORDER-9)",
+            order_revision="+1 (ORDER-6); objective, scope, testing_mode and playbook unchanged",
+            implementer_resume_from="last committed unit (QUAL-4); uncommitted changes of the exhausted pane are recorded for diagnosis, never accepted",
+            other_roles="restart the order from the beginning",
+        ),
+        on_all_candidates_exhausted="BLOCKED with reason quota_exhausted; report the earliest known reset time to the user; never do the role's work in the host or a subagent (AUTH-1, ORDER-9)",
+        budgets="a switch consumes neither repair cycles (VER-11) nor Jev calls (CLS-11)",
+        next_order="re-resolve by MODEL-1; primary settings again unless still recorded exhausted",
+        record=["task_record.quota_exhaustions", "task_record.model_fallbacks"],
+        rule_refs=["MODEL-6"],
+    ),
+    rule_refs=["MODEL-1", "MODEL-2", "MODEL-3", "MODEL-5", "MODEL-6"],
 )
 cfg["models_file"] = "models.json"
 cfg["roles"] = roles

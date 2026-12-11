@@ -23,6 +23,7 @@ This document covers only **how** workers are launched, waited on and wound down
 ## 4. Waiting and liveness (ORDER-8)
 - After delegating, wait for a signal from the pane. There are four: `RESULT_SUBMITTED`, `NEEDS_DECISION`, `BLOCKED`, or a heartbeat timeout.
 - If 600,000 ms pass with no signal, check the pane's state (still running, or exited). After two consecutive silent checks, record the order as BLOCKED and reissue it or escalate to the user.
+- If a pane shows a usage/quota limit message (usage limit, quota exceeded, 429 and the like), do not wait for the heartbeat. Confirm the message in the pane, record it in `task_record.quota_exhaustions`, and reissue the order under a new revision in a **new pane** on the substitute that `python3 .routing/resolve_models.py --role <id> --exhausted <harness>` selects. An implementer continues from its last committed unit; uncommitted changes in the stopped pane are not accepted. If no candidate is left, or the mode is `ask`, escalate to the user (MODEL-6).
 - A worker that exited without a report has **not** submitted a result. Do not accept whatever it left behind; inspect it only for diagnosis, then reissue under a new revision (AUTH-5).
 - While waiting, the host may: answer a worker's `NEEDS_DECISION` (Q-2), issue read-only evidence or consultation orders, inspect reports and artifacts already returned, record state. The host may not: edit product code, put a second writer on the same resources, or accept the task.
 

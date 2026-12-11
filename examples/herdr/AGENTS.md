@@ -33,7 +33,7 @@ waiting, cleanup) → the rest of this file.
 - Routing, evidence packets, Jev calls and work orders: the jev-routing block below (managed by `init_routing.sh`)
 
 <!-- jev-routing:start (managed by init_routing.sh — do not edit between markers) -->
-## Task routing (jev_task_routing v2.5.7-draft)
+## Task routing (jev_task_routing v2.5.8-draft)
 
 - Policy (rule IDs): `.routing/ROUTING_POLICY.md` · Config: `.routing/jev_task_routing.json` · Models: `.routing/models.json` (the only place harness/model/effort live; MODEL-5) · Schemas: `.routing/*.schema.json` · Playbooks: `.routing/playbooks/<id>.md`
 - You are the **host** (a.k.a. coordinator; AUTH-1). You never write product code yourself — implementer orders do. Only the host issues work orders and launches workers (AUTH-2). No worker without an issued, schema-valid work order (ORDER-1).
@@ -47,6 +47,7 @@ waiting, cleanup) → the rest of this file.
 - **Evaluate `consultation_orders.advisor_triggers` (ADV-1..5)** after the plan, after each review verdict, before each repair order and on a worker NEEDS_DECISION. If any holds, issue an advisor order with a `decision_question`, or record a skip reason — preferably by running the cheap check that settles it. Silent skipping is a violation (ROLE-9). Record in `task_record.consultations_evaluated`.
 - Budgets: at most 5 Jev calls per task revision (CLS-11), 2 automatic repair cycles (VER-11). Evidence orders, order revisions, clarifications and advisor calls never consume or reset them.
 - Resolve each delegated role's harness/model/effort with `python3 .routing/resolve_models.py --role <id>` (or the same precedence, MODEL-1) and record the source per field in `task_record.setting_sources`; never configure or resolve yourself, the host (MODEL-4).
+- **Quota fallback (MODEL-6).** When a worker pane shows a usage/quota limit (confirm it in the pane or harness exit, not from the worker's word), record it in `task_record.quota_exhaustions`, run `python3 .routing/resolve_models.py --role <id> --exhausted <harness>[:<model>]` (for task-verifier/advisor add `--author <harness>:<model>` of the reviewed work) and relaunch the order in a new pane under `order_revision + 1` on the candidate it prints — only candidates from `models.json#/fallback`, never one you pick. An implementer resumes from its last committed unit; uncommitted changes of the exhausted pane are not accepted. Mode `ask`, or a role the user overrode in the prompt → ask the user first. No candidate left → BLOCKED; tell the user the reset time and never do the role's work yourself. Record each switch in `task_record.model_fallbacks`.
 - Router credentials: env named in `models.json#/router/api_key_env` (default `TYPESAFE_API_KEY`). Never put keys, secrets or unrelated source into the Jev request (SAFE-3).
 - **SHADOW MODE: ON.** Route and record only. Do not dispatch workers, create PRs, merge or deploy until a human removes this line after the ENF checklist in README is satisfied.
 <!-- jev-routing:end -->
