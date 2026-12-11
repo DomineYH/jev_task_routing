@@ -23,6 +23,7 @@
 ## 4. 대기와 생존 확인 (ORDER-8)
 - 위임한 뒤에는 pane의 신호를 기다린다. 신호는 `RESULT_SUBMITTED`, `NEEDS_DECISION`, `BLOCKED`, 또는 heartbeat 타임아웃 네 가지다.
 - 신호 없이 600,000 ms가 지나면 pane 상태(실행 중인지, 종료됐는지)를 확인한다. 두 번 연속 무응답이면 그 지시서를 BLOCKED로 기록하고 재발행하거나 사용자에게 올린다.
+- pane에 사용량·쿼터 한도 메시지(usage limit, quota exceeded, 429 등)가 보이면 heartbeat를 기다리지 않는다. 메시지를 pane에서 직접 확인해 `task_record.quota_exhaustions`에 적고, `python3 .routing/resolve_models.py --role <id> --exhausted <harness>`가 고른 대체 모델로 **새 pane**을 띄워 revision을 올려 재발행한다. 구현자는 마지막 커밋 단위부터 이어 가고, 멈춘 pane의 커밋 안 된 변경은 수락하지 않는다. 대체 후보가 없거나 모드가 `ask`이면 사용자에게 올린다(MODEL-6).
 - 보고 없이 종료된 워커는 **결과를 제출한 것이 아니다.** 남은 산출물을 수락하지 않고, 진단 목적으로만 들여다본 뒤 새 revision으로 재발행한다(AUTH-5).
 - 기다리는 동안 호스트가 할 수 있는 일: 워커의 `NEEDS_DECISION`에 답하기(Q-2), 읽기 전용 조사·자문 지시서 발행, 이미 돌아온 보고서·아티팩트 검사, 상태 기록. 할 수 없는 일: 제품 코드 수정, 같은 자원에 두 번째 작성자 투입, 작업 수락.
 

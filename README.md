@@ -1,6 +1,6 @@
 # jev_task_routing
 
-멀티 에이전트 코딩 파이프라인용 **작업 라우팅·거버넌스 정책**입니다. 호스트 세션(코디네이터)이 Jev(TypeSafe 의미 분류기)로 작업을 분류하고, 리스크에 맞는 최소 워크플로를 고른 뒤, 범위가 제한된 작업 지시서로만 워커를 움직이게 합니다. v2.5.6부터는 지시서 안에서 코드를 어떻게 쓰고 검토할지(작업 유형별 playbook, 보고서 계약)와 advisor 자문을 언제 붙일지도 정합니다. v2.5.7-draft부터 playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있으며, 설치 시 `.routing/playbooks/`로 복사됩니다.
+멀티 에이전트 코딩 파이프라인용 **작업 라우팅·거버넌스 정책**입니다. 호스트 세션(코디네이터)이 Jev(TypeSafe 의미 분류기)로 작업을 분류하고, 리스크에 맞는 최소 워크플로를 고른 뒤, 범위가 제한된 작업 지시서로만 워커를 움직이게 합니다. v2.5.6부터는 지시서 안에서 코드를 어떻게 쓰고 검토할지(작업 유형별 playbook, 보고서 계약)와 advisor 자문을 언제 붙일지도 정합니다. v2.5.7-draft부터 playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있으며, 설치 시 `.routing/playbooks/`로 복사됩니다. v2.5.8-draft부터 워커의 모델 사용량이 다 되면 `models.json`에 미리 적어 둔 대체 모델로만 넘어갑니다(MODEL-6).
 
 > 이 저장소는 **정책**입니다. 그 자체로는 아무것도 실행하거나 강제하지 않습니다. 실제 강제는 호스트 실행기가 구현해야 하며(ROUTING_POLICY.md §11 ENF), 그 전까지는 섀도 모드로만 운용합니다.
 
@@ -9,9 +9,9 @@
 | 파일 | 내용 |
 |---|---|
 | `jev_task_routing.json` | 기계 판독용 정책(버전은 파일 안 `version`) — 임계값, 7개 역할의 권한·발동 조건, 워크플로·스테이지, Jev 14문항 루브릭, inspector/researcher 트리거, advisor 트리거(`consultation_orders`), 코드 품질 기준(`code_quality`)과 playbook 선택 규칙(`playbooks`: id → 경로만. 본문은 `playbooks/<id>.md`, 설치 시 `.routing/playbooks/`), 템플릿. **모델 설정은 없음** |
-| `models.json` | **모델 설정의 유일한 위치** — 역할별 harness/model/effort, 기본값, 프로필(`standard`, `high_assurance`), 라우터(Jev) 연결 정보, 어댑터별 허용 effort |
+| `models.json` | **모델 설정의 유일한 위치** — 역할별 harness/model/effort, 기본값, 프로필(`standard`, `high_assurance`), 라우터(Jev) 연결 정보, 어댑터별 허용 effort, **사용량 소진 시 역할별 대체 모델 체인(`fallback`)** |
 | `models.schema.json` | `models.json`의 JSON Schema |
-| `resolve_models.py` | 역할별 최종 harness/model/effort와 그 출처(오버라이드/프로필/역할/기본값)를 출력하고 어댑터 preflight 수행 |
+| `resolve_models.py` | 역할별 최종 harness/model/effort와 그 출처(오버라이드/프로필/역할/기본값)를 출력하고 어댑터 preflight 수행. `--exhausted`로 사용량이 소진된 하네스를 주면 대신 쓸 대체 모델을 골라 줌 |
 | `jev_task_routing.schema.json` | 설정 파일과 런타임 객체(request, evidence_packet, work_order, worker_question, task_record, worker_report, review_report, consultation record)의 JSON Schema |
 | `ROUTING_POLICY.md` | 규칙 ID(AUTH·MODEL·ROLE·ORDER·Q·EVID·CLS·WF·MOD·VER·SAFE·ENF·VAL·QUAL) 단일 출처 문서. JSON의 `rule_refs`가 여기를 가리킴 |
 | `AGENTS_ROUTING.md` | 프로젝트의 CLAUDE.md / AGENTS.md에 삽입되는 호스트 지시 블록 |
@@ -221,6 +221,41 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
    ```
 
    `adapters.<harness>.efforts`에 없는 effort(예: codex에 `max`)는 preflight에서 BLOCKED 됩니다(MODEL-3). 실제 설치된 어댑터가 받는 문자열에 맞게 `adapters`를 먼저 손보세요. 보안·데이터 변경이 잦은 저장소는 `active_profile: "high_assurance"`를 권합니다.
+
+   **사용량 소진 시 대체 모델(MODEL-6).** 워커의 하네스나 모델이 사용량·쿼터 한도에 걸리면, 호스트는 `models.json`의 `fallback.roles.<역할>`에 적힌 후보로만 넘어갑니다. 목록에 없는 모델을 호스트가 즉석에서 고르는 것은 여전히 금지입니다(MODEL-3).
+
+   ```jsonc
+   "fallback": {
+     "mode": "auto",                     // auto: 바로 대체 후 사용자에게 보고 · ask: 사용자에게 물음 · off: BLOCKED
+     "wait_if_reset_within_minutes": 15, // 리셋이 이 시간 안이면 바꾸지 않고 기다렸다가 같은 모델로 1회 재시도
+     "max_switches_per_order": 2,
+     "roles": {
+       "planner":       [ {"harness": "agy",      "model": "gemini-3.8-flash", "effort": "high"},
+                          {"harness": "opencode", "model": "glm-5.3-flash",    "effort": "high"} ],
+       "implementer":   [ {"harness": "opencode", "model": "glm-5.3-flash",    "effort": "high"},
+                          {"harness": "agy",      "model": "gemini-3.8-flash", "effort": "high"} ],
+       "task-verifier": [ {"harness": "codex",    "model": "gpt-6-astra",      "effort": "high"},
+                          {"harness": "opencode", "model": "glm-5.3-flash",    "effort": "high"} ]
+       // inspector, researcher, tester, advisor ...
+     }
+   },
+   "adapters": { "codex": { "quota_scope": "harness", ... } }   // harness: 한 모델이 막히면 그 하네스 전체를 소진으로 봄 · model: 그 모델만
+   ```
+
+   - 기본 체인은 이 파일에 이미 있는 모델 문자열만 쓰고, **첫 후보는 원래와 다른 하네스**로 둡니다. 사용량 한도는 보통 계정·하네스 단위라 같은 하네스의 다른 모델로는 피하지 못하기 때문입니다. 실제로 쓰는 요금제에 맞게 고치세요(예: `claude` 하네스 후보 추가).
+   - **판단 기준**: pane 출력이나 하네스 종료 메시지에서 사용량 한도(usage limit, quota exceeded, 쿼터 사유의 429 등)를 호스트가 직접 확인했을 때만. 느림, 메시지 없는 heartbeat 타임아웃, preflight 실패, 도구 없음, 인증 오류, 테스트 실패는 해당하지 않습니다.
+   - **후보 건너뛰기**: 이미 소진된 하네스/모델, 어댑터 preflight 실패, 방금 실패한 설정과 같은 것. task-verifier·advisor는 검토 대상을 만든 모델과 같은 후보를 다른 후보가 남아 있는 한 건너뜁니다(ROLE-7). effort는 후보마다 따로 적으며 변환하지 않습니다.
+   - **재실행**: 새 Herdr pane, `order_revision + 1`, 목표·범위·testing_mode·playbook은 그대로. 구현자는 **마지막 커밋 단위부터** 이어 가고(QUAL-4), 멈춘 pane의 커밋 안 된 변경은 진단용으로만 기록하고 수락하지 않습니다. 검토·자문·조사·테스트는 처음부터 다시 합니다.
+   - 사용자가 프롬프트로 모델을 지정한 역할은 `auto`여도 **항상 먼저 묻습니다**. 후보가 모두 소진되면 그 지시서는 `BLOCKED`(사유 `quota_exhausted`)이고, 호스트는 리셋 시각을 알리되 그 역할의 일을 직접 하거나 서브에이전트로 대신하지 않습니다.
+   - 대체는 리스크·워크플로·검증 기준·권한을 바꾸지 않고, 수리 횟수나 Jev 예산도 쓰지 않습니다. 다음 새 지시서부터는 다시 원래 모델로 해석됩니다(아직 소진 기록이 있으면 대체 유지). 기록: `task_record.quota_exhaustions`, `task_record.model_fallbacks`.
+   - 호스트(코디네이터) 세션 자신의 사용량은 범위 밖입니다(MODEL-4). 호스트가 멈추면 task_record에서 이어 갑니다.
+
+   ```bash
+   python3 .routing/resolve_models.py --fallbacks                                   # 역할별 대체 체인과 각 후보의 preflight 결과
+   python3 .routing/resolve_models.py --role implementer --exhausted codex           # codex가 소진됐을 때 구현자가 쓸 모델
+   python3 .routing/resolve_models.py --role task-verifier --exhausted agy \
+       --author opencode:glm-5.3-flash                                              # 구현자가 이미 glm으로 대체됐다면 검토자는 다른 모델 우선
+   ```
 3. **API 키** — `models.json#/router/api_key_env`에 적힌 변수(기본 `TYPESAFE_API_KEY`)를 `export` (셸 프로필이나 시크릿 매니저에; `.env`를 커밋하지 마세요). 그 뒤 `--ping`으로 확인.
 4. **커밋** — `git add .routing CLAUDE.md|AGENTS.md .gitignore && git commit`
 
@@ -271,6 +306,13 @@ task_record는 `.routing/tasks/<task_id>.json`에 저장합니다(`templates.tas
 - 값싼 검사로 가를 수 있으면 그쪽이 우선: 예를 들어 호출자 수를 세어 한쪽이 명백해지면 `skip_reason=settled_by_discriminating_check`와 결과 참조를 기록
 - 가를 수 없으면 자문 지시서 발행: `decision_question="주문 조회 캐시를 모듈 내부에 둘 것인가, 공용 계층으로 뺄 것인가"`, `write_scope=[".routing/evidence/RM-072-adv-1.json"]`
 - advisor가 권고·가정·위험·"권고가 틀렸음을 보일 가장 작은 검사"를 돌려줌 → 호스트가 결정을 `coordinator_decisions`에 기록한 뒤 지시서를 개정. 조언을 implementer에게 그대로 전달하지 않음(ORDER-10)
+
+### 예시: 구현 중 codex 사용량 소진 (대체 모델 발동)
+
+- implementer pane(codex/gpt-6.1-sol)에 "usage limit reached, resets in 3h" 메시지 → 호스트가 pane에서 직접 확인하고 `quota_exhaustions`에 `{harness: codex, scope: harness, reset_at: ...}` 기록. 리셋이 15분 안이 아니므로 기다리지 않음
+- `resolve_models.py --role implementer --exhausted codex` → 1순위 `opencode/glm-5.3-flash/high` 사용 가능 → 모드 `auto`라 새 pane에서 같은 지시서를 revision 2로 재발행. 이미 커밋된 단위 2개는 유지, 커밋 안 된 변경은 `uncommitted_changes_ref`에 저장만
+- 이후 검토: task-verifier 기본값은 agy/gemini라 그대로. agy까지 소진됐다면 `--author opencode:glm-5.3-flash`로 해석해 glm 대신 codex 후보를 고르는데, codex도 소진 상태라 glm만 남음 → 같은 모델이라도 **다른 세션**이면 독립 검토는 성립(ROLE-7)하므로 glm으로 진행하고 기록
+- 다음 과제의 implementer는 codex 소진 기록이 끝난 뒤 다시 codex/gpt-6.1-sol로 해석됨
 
 ## 코드 품질과 playbook (QUAL)
 
@@ -350,6 +392,8 @@ python3 .routing/migrate_models.py .routing/models.json .routing/models.example.
 bash /tmp/jtr/init_routing.sh --ref v2.5.0
 ```
 
+v2.5.7 → v2.5.8: `init_routing.sh`를 다시 실행하면 기존 `models.json`에 `fallback` 블록이 **`mode: "ask"`로** 추가됩니다(체인이 기본 모델 문자열을 가리키므로 검토 전에는 자동 전환하지 않음). `fallback.roles`를 실제 요금제에 맞게 고친 뒤 `mode`를 `auto`로 바꾸세요. 새 task_record 필드(`quota_exhaustions`, `model_fallbacks`)는 선택 항목이라 기존 기록은 그대로 통과합니다.
+
 v2.5.6 → v2.5.7: `init_routing.sh`를 다시 실행하면 `.routing/playbooks/`가 생기고 `INSTALLED.json`에 해시가 기록됩니다. `task_record.playbook_sha256`은 선택 항목이라 기존 기록은 그대로 통과합니다. 설치 명령과 `models.json` 형식은 바뀌지 않았습니다.
 
 v2.5.5 → v2.5.6: 새 task_record 필드(`playbook_id`, `design_note`, `consultations_evaluated`)는 선택 항목이라 기존 기록은 그대로 검증을 통과합니다. 설치 명령과 `models.json` 형식은 바뀌지 않았습니다.
@@ -374,10 +418,15 @@ v2.5.5 → v2.5.6: 새 task_record 필드(`playbook_id`, `design_note`, `consult
 | 워커가 Herdr pane 대신 백그라운드 서브에이전트로 실행됨 | 정책 위반(ORDER-9). task_record의 `role_work_items.*.launch_channel`을 확인 — `herdr_pane`이 아니면 검증 FAIL. AGENTS/CLAUDE.md 블록이 v2.5.5 이상인지 확인 |
 | 모델을 바꿨는데 적용이 안 됨 | `python3 .routing/resolve_models.py --role <id>`로 출처 확인. 요청의 `prompt_overrides`가 `models.json`보다 우선함(MODEL-1). 이미 해석된 과제는 다음 요청부터 반영 |
 | `--ping`에서 4xx(401/403 제외) | 엔드포인트는 도달 가능. 요청 형식을 TypeSafe API 문서와 대조 |
+| `[WARN] models.json has no fallback block` | 구버전 `models.json`. `init_routing.sh`를 다시 실행하거나 `migrate_models.py`로 `fallback`을 추가(`ask` 모드) |
+| `[WARN] fallback.roles.<id>: every candidate is on '<harness>'` | 대체 후보가 모두 원래와 같은 하네스라 하네스 단위 한도에선 쓸 후보가 없음. 다른 하네스 후보를 넣거나, 실제로 모델 단위 한도면 `adapters.<harness>.quota_scope`를 `model`로 |
+| `[FAIL] ... model_fallbacks[...] switched ... to undeclared` | 호스트가 `fallback.roles`에 없는 모델로 스스로 바꿈(MODEL-3, MODEL-6). 후보를 `models.json`에 추가하거나, 사용자가 고른 것이면 `decided_by: "user"`로 기록 |
+| 사용량 소진인데 대체가 안 일어남 | `resolve_models.py --role <id> --exhausted <harness>`로 후보 상태 확인. `mode`가 `ask`/`off`인지, 그 역할에 프롬프트 오버라이드가 있는지(항상 ask), `max_switches_per_order`를 넘었는지 확인 |
 | 잘못된 하네스에 블록이 들어감 | 해당 파일에서 마커 블록을 지우고 `--harness`로 재실행 |
 
 ## 버전
 
+- **2.5.8-draft** — 사용량 소진 시 대체 모델(MODEL-6): `models.json`에 역할별 `fallback` 체인과 `adapters.*.quota_scope`, 정책 JSON에 `model_routing.fallback`(판단 신호·건너뛰기 규칙·재실행 방식), `task_record.quota_exhaustions`·`model_fallbacks` 추가. 모드 auto/ask/off, 검토자 독립성 유지, 모든 후보 소진 시 BLOCKED. `resolve_models.py --exhausted/--author/--fallbacks`, `verify_routing`의 후보 preflight와 미선언 대체 검출, `migrate_models.py`의 `fallback` 추가(ask 모드). 스테이지·역할·워크플로·임계값·Jev 문항은 변경 없음.
 - **2.5.7-draft** — playbook을 파일로 분리: `playbooks/<id>.md`(Markdown + frontmatter)가 단계·보고 증거·노트의 유일한 출처가 되고, `playbooks.catalog`는 id → 경로만 남김. 설치 시 `.routing/playbooks/`로 복사·해시 기록, `verify_routing`이 파일 형식과 규칙 ID를 검사, `task_record.playbook_sha256` 추가. 유형별 참고 문서 9개를 지우고 새 검사 항목 5개는 `modifiers`로 옮김. 단계 문장·선택 규칙·스테이지·역할·Jev 문항은 변경 없음.
 - **2.5.6-draft** — ① advisor가 전혀 호출되지 않던 문제 수정: 긍정 발동 트리거(ADV-1..5), 평가 시점, 지시서 기본값·출력 계약, skip 기록 의무, `task_record.consultations_evaluated`, `needs_specialist`를 트리거로 승격(ROLE-8, ROLE-9, ORDER-10). ② 코드 품질 절 신설(QUAL-1..11): 작업 유형별 playbook, design_note, 최소 diff, 검증 가능한 단위, 근본 원인, 동작 기준 테스트, 실제 산출물 증명, diff 정리, 증명 있는 검토 지적, 보고서·PR 형식. `templates.worker_report`·`templates.review_report` 추가. 스테이지·역할·임계값·Jev 문항은 변경 없음.
 - **2.5.5-draft (+hooks)** — Claude Code PreToolUse 훅 `hooks/jev_order9_guard.py` 추가: Agent/Task 서브에이전트로 위임 역할을 돌리는 호출을 차단. `init_routing.sh --hooks user|project|local|none`(기본 user), `--uninstall-hooks`.
