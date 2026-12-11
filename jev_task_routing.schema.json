@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/schemas/jev_task_routing.schema.json",
   "title": "Jev task routing policy configuration",
-  "description": "Schema for jev_task_routing.json (v2.5.8-draft) and the runtime objects it defines. Model settings live in models.json (models.schema.json); the policy only references them.",
+  "description": "Schema for jev_task_routing.json (v2.5.9-draft) and the runtime objects it defines. Model settings live in models.json (models.schema.json); the policy only references them.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -359,6 +359,41 @@
             },
             "future_option_B": {
               "type": "string"
+            }
+          }
+        },
+        "work_location": {
+          "type": "object",
+          "required": [
+            "worktree_root",
+            "by_purpose",
+            "cleanup"
+          ],
+          "properties": {
+            "worktree_root": {
+              "type": "string"
+            },
+            "by_purpose": {
+              "type": "object"
+            },
+            "cleanup": {
+              "type": "object"
+            },
+            "rule_refs": {
+              "$ref": "#/$defs/ruleRefs"
+            }
+          }
+        },
+        "herdr_layout": {
+          "type": "object",
+          "required": [
+            "workspace",
+            "group",
+            "tab_per_group"
+          ],
+          "properties": {
+            "rule_refs": {
+              "$ref": "#/$defs/ruleRefs"
             }
           }
         }
@@ -2514,7 +2549,15 @@
           }
         },
         "workspace": {
-          "$ref": "#/$defs/nullableString"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/nullableString"
+            },
+            {
+              "$ref": "#/$defs/workLocation"
+            }
+          ],
+          "description": "Object per ORDER-11 since 2.5.9; a string or null stays valid for older records."
         },
         "input_version": {
           "$ref": "#/$defs/nullableString"
@@ -2580,6 +2623,13 @@
         "launch_channel": {
           "const": "herdr_pane",
           "description": "The only permitted launch channel (ORDER-9). Subagent/background execution is rejected by schema."
+        },
+        "herdr_tab_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Herdr tab of the order's group, set at issuance (ORDER-12)."
         },
         "pane_id": {
           "type": [
@@ -3477,6 +3527,20 @@
               }
             }
           }
+        },
+        "group_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ORDER-12: task_id unless the user put several tasks in one group. Optional for records written before v2.5.9."
+        },
+        "herdr_tab_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ORDER-12: the group's Herdr tab. Optional for records written before v2.5.9."
         }
       }
     },
@@ -4000,6 +4064,48 @@
             "high",
             "medium",
             "low"
+          ]
+        }
+      }
+    },
+    "workLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "location"
+      ],
+      "description": "Where the order works (ORDER-11).",
+      "properties": {
+        "location": {
+          "enum": [
+            "host_checkout",
+            "worktree",
+            "detached_worktree",
+            null
+          ]
+        },
+        "worktree_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "base_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
           ]
         }
       }

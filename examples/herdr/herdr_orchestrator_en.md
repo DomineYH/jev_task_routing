@@ -8,10 +8,48 @@ This document covers only **how** workers are launched, waited on and wound down
 - **Every delegated role is launched as a Herdr pane.** Roles configured on the host's own harness (`claude`) are no exception. The host harness's Agent/subagent/background-execution tools are not a launch channel for roles (ORDER-9); use them only for the host's own read-only intake within the 8-file cap. Record `launch_channel=herdr_pane` in the order and fill `pane_id` right after launch.
 - Confirm that the pane has the tools the role needs (file read/search; web access for researcher) — see `evidence_orders.tool_preflight`. If a tool is missing, that role is BLOCKED; the host does not answer the gap from memory instead (EVID-7).
 
+## 1-1. Work location and branches (ORDER-11)
+Every order states where it works in `workspace` (`location`, `worktree_path`, `branch`, `base_ref`, `commit`), chosen by its purpose.
+
+| Order | Location | Branch |
+|---|---|---|
+| inspector · researcher · planner · advisor · post-deployment tester | host checkout (read-only) | none |
+| implementer — even as the only writer | new worktree | `jev/<task_id>-<slug>` (from the latest default branch) |
+| implementer — parallel streams | one new worktree per stream | `jev/<task_id>--<stream>` |
+| repair · quota relaunch | the existing worktree (after the previous pane stopped) | same branch |
+| prototype | new worktree | `proto/<task_id>-<slug>` — never merged, deleted after the decision |
+| emergency | new worktree (from the actually deployed revision) | `hotfix/<task_id>-<slug>` |
+| task-verifier · special-test tester | detached worktree at the target commit | none |
+| integration (only with two or more streams) | integration worktree | `jev/<task_id>` |
+
+- Nobody edits product files in the host checkout (AUTH-1). Two live writers never share a worktree (SAFE-4).
+- A reviewer never reads the implementer's worktree; it checks out the fixed commit separately.
+- Report paths (`.routing/evidence/<order_id>.json`) live in the host checkout; give them to the worker as absolute paths.
+
+```bash
+ROOT=~/.herdr/worktrees; REPO=$(basename "$(git rev-parse --show-toplevel)")
+git worktree add -b jev/T-123-webhook-retry "$ROOT/$REPO/jev/T-123-webhook-retry" origin/main   # writer
+git worktree add --detach "$ROOT/$REPO/O-7" <reviewed_sha>                                       # review / special test
+```
+
+## 1-2. Herdr tabs (ORDER-12)
+- One workspace per repository. The host stays in its own tab; no worker pane opens there.
+- **One group = one tab.** The default group is the task (`group_id = task_id`); tasks share a `group_id` only when the user explicitly groups them.
+- The first order of a group creates the tab and runs the worker in its root pane; later orders split a pane inside that tab — never another tab or workspace.
+
+```bash
+herdr tab create --workspace <ws> --cwd <work location> --label "T-123 webhook retry" --no-focus   # .result.root_pane.pane_id
+herdr pane split <a pane in that tab> --direction right --cwd <work location> --no-focus             # .result.pane.pane_id
+```
+
+- Do not use `herdr worktree create`: it opens the worktree as a separate workspace and scatters the group.
+- When a tab gets crowded, close panes whose results were collected; never open a second tab for the same group. Never reuse a pane to review its own output (ROLE-7).
+- Record `herdr_tab_id` (at issuance) and `pane_id` (right after launch) in the order, and `group_id` and `herdr_tab_id` in the task record.
+
 ## 2. Reusing and splitting workers
 - An existing pane may be reused for new work. It is **never** reused to review its own output (ROLE-7).
 - Split implementation work only into pieces that can move independently. If one implementer can finish the work, use one. This "minimum" applies to implementation workers only; it never reduces the reviewers and testers the workflow requires (WF-2, WF-3).
-- Give each worker that writes concurrently to a Git repository its own worktree. Two writers never share a checkout (SAFE-4).
+- Work location and branch follow §1-1. Every writer gets its own worktree, even a single one (ORDER-11, SAFE-4).
 
 ## 3. Handing over instructions
 - What goes to a pane is a single work order: the required fields of `templates.work_order` (objective, acceptance criteria, input refs and version, read/write scope, allowed actions, constraints and local discretion, stop conditions, deliverable, report route), the relevant verification-plan entries and shared constraints only (ORDER-2). Never send the full policy, this document or the host prompt (ENF-7).
@@ -41,4 +79,6 @@ This document covers only **how** workers are launched, waited on and wound down
 
 ## 7. Cleanup and closing
 - Release the panes, worktrees and temporary resources created for this task once they are no longer needed. Preserve existing work and any artifacts not yet delivered.
+- Remove a worktree with `git worktree remove` once its work is accepted and merged, or abandoned; never while it has uncommitted changes — report it instead. Keep branches until merged; delete `proto/` branches after the decision. Push, PR, merge and remote branch deletion need authorization (AUTH-4).
+- Close the group's tab once the group is accepted and cleaned up.
 - Close with four items: what was completed / verification evidence (commands, target revision, result refs) / open or unverified items / panes and worktrees still held.

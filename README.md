@@ -1,6 +1,6 @@
 # jev_task_routing
 
-멀티 에이전트 코딩 파이프라인용 **작업 라우팅·거버넌스 정책**입니다. 호스트 세션(코디네이터)이 Jev(TypeSafe 의미 분류기)로 작업을 분류하고, 리스크에 맞는 최소 워크플로를 고른 뒤, 범위가 제한된 작업 지시서로만 워커를 움직이게 합니다. v2.5.6부터는 지시서 안에서 코드를 어떻게 쓰고 검토할지(작업 유형별 playbook, 보고서 계약)와 advisor 자문을 언제 붙일지도 정합니다. v2.5.7-draft부터 playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있으며, 설치 시 `.routing/playbooks/`로 복사됩니다. v2.5.8-draft부터 워커의 모델 사용량이 다 되면 `models.json`에 미리 적어 둔 대체 모델로만 넘어갑니다(MODEL-6).
+멀티 에이전트 코딩 파이프라인용 **작업 라우팅·거버넌스 정책**입니다. 호스트 세션(코디네이터)이 Jev(TypeSafe 의미 분류기)로 작업을 분류하고, 리스크에 맞는 최소 워크플로를 고른 뒤, 범위가 제한된 작업 지시서로만 워커를 움직이게 합니다. v2.5.6부터는 지시서 안에서 코드를 어떻게 쓰고 검토할지(작업 유형별 playbook, 보고서 계약)와 advisor 자문을 언제 붙일지도 정합니다. v2.5.7-draft부터 playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있으며, 설치 시 `.routing/playbooks/`로 복사됩니다. v2.5.8-draft부터 워커의 모델 사용량이 다 되면 `models.json`에 미리 적어 둔 대체 모델로만 넘어갑니다(MODEL-6). v2.5.9-draft부터 지시서마다 작업 위치(호스트 체크아웃 / 전용 worktree·브랜치 / 고정 커밋)가 정해지고, 같은 그룹의 pane은 Herdr의 한 tab에 모입니다(ORDER-11, ORDER-12).
 
 > 이 저장소는 **정책**입니다. 그 자체로는 아무것도 실행하거나 강제하지 않습니다. 실제 강제는 호스트 실행기가 구현해야 하며(ROUTING_POLICY.md §11 ENF), 그 전까지는 섀도 모드로만 운용합니다.
 
@@ -285,7 +285,7 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
 6. **playbook과 design_note** — `playbooks.select`에서 작업 유형에 맞는 playbook을 고르고 `.routing/playbooks/<id>.md`를 읽어 해시를 기록하고(QUAL-1), standard/high 딜리버리면 로직보다 먼저 데이터 형태·상태 소유자·경계를 `design_note`에 적음. 모듈 경계를 넘으면 후보 형태를 둘 이상 비교(QUAL-2)
 7. **verification_plan** — 체크 패밀리 단위로 task_record에 기록 (VER-5)
 8. **advisor 트리거 평가** — `consultation_orders.advisor_triggers`(ADV-1..5)를 계획 직후·검토 판정 직후·수리 지시서 발행 전에 대조. 참이면 `decision_question`을 적은 자문 지시서를 발행하거나 skip 사유를 기록(ROLE-9). 값싼 검사로 가를 수 있으면 실행해서 가르는 쪽이 우선
-9. **작업 지시서 발행** — 역할별, 스키마 검증 통과한 것만 (ORDER-1). 구현 지시서에는 playbook 단계와 `design_note`가 들어감. 섀도 모드에서는 여기서 멈춤
+9. **작업 지시서 발행** — 역할별, 스키마 검증 통과한 것만 (ORDER-1). 구현 지시서에는 playbook 단계와 `design_note`가 들어감. `workspace`에 작업 위치·브랜치(ORDER-11), `herdr_tab_id`에 그룹 tab(ORDER-12)을 적음. 섀도 모드에서는 여기서 멈춤
 10. **보고서 검사** — 구현자는 `templates.worker_report`, 검토자는 `templates.review_report`로 보고. 증거 없는 주장과 증명 없는 차단 지적은 받아들이지 않음(QUAL-9, QUAL-10)
 11. **completion_gate** — 증거 대조 후 호스트만 수락 (AUTH-5)
 
@@ -357,6 +357,36 @@ playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있습니다(v2.5.7�
 
 pstack에서 일부러 가져오지 않은 것: 후보 병렬 실행(`arena`)과 워커 내부 서브에이전트 분기(WF-2·AUTH-3·ORDER-9와 충돌), "사람에게 묻지 말고 진행" 자율성(AUTH-4와 충돌). 워커 pane에서 `/poteto-mode`를 그대로 돌리면 워커가 서브에이전트를 띄우므로 이 정책과 맞지 않습니다.
 
+## 작업 위치와 Herdr tab (ORDER-11, ORDER-12)
+
+지시서마다 **어디서 일하는지**가 목적에 따라 정해집니다. 값은 `delegation.work_location`, 기록은 `work_order.workspace`(`location`, `worktree_path`, `branch`, `base_ref`, `commit`).
+
+| 지시서 | 위치 | 브랜치 |
+|---|---|---|
+| inspector · researcher · planner · advisor · 배포 후 tester | 호스트 체크아웃(읽기 전용) | 없음 |
+| implementer — 쓰는 워커가 하나여도 | 새 worktree | `jev/<task_id>-<slug>` (최신 기본 브랜치에서) |
+| implementer — 병렬 스트림 | 스트림마다 새 worktree | `jev/<task_id>--<stream>` |
+| 수리 · 사용량 소진 재실행 | 기존 worktree (이전 pane이 멈춘 뒤) | 같은 브랜치 |
+| prototype | 새 worktree | `proto/<task_id>-<slug>` — 머지 금지, 결정 뒤 삭제 |
+| emergency | 새 worktree (실제 배포된 리비전에서) | `hotfix/<task_id>-<slug>` |
+| task-verifier · 특수 검사 tester | 대상 커밋으로 고정한 detached worktree | 없음 |
+| 통합(스트림 둘 이상) | 통합 worktree | `jev/<task_id>` |
+
+- worktree는 `git worktree add`로 `~/.herdr/worktrees/<repo>/<branch>`(detached는 `<repo>/<order_id>`)에 만듭니다. 호스트 체크아웃에서는 아무도 제품 파일을 고치지 않습니다.
+- 검토자는 구현자 worktree가 아니라 고정 커밋을 따로 체크아웃해 봅니다 — 검토 중 대상이 바뀌지 않게.
+- 수락 후 머지되거나 폐기되면 worktree를 지우고, 커밋 안 된 변경이 있으면 지우지 않고 보고합니다. 브랜치는 머지될 때까지 둡니다. push·PR·머지·원격 브랜치 삭제는 여전히 승인 필요(AUTH-4).
+
+**Herdr 배치**: 저장소 하나 = workspace 하나, 호스트는 자기 tab, **그룹 하나 = tab 하나**. 기본 그룹은 과제(`group_id = task_id`)이고, 여러 과제를 한 tab에 묶고 싶으면 호스트에게 "같은 그룹"이라고 말하면 `group_id`를 공유합니다.
+
+```bash
+# 그룹 첫 지시서: tab 생성 (루트 pane이 워커)
+herdr tab create --workspace <ws> --cwd <작업 위치> --label "T-123 웹훅 재시도" --no-focus
+# 같은 그룹의 다음 지시서: 그 tab 안의 pane을 나눔
+herdr pane split <같은 tab의 pane> --direction right --cwd <작업 위치> --no-focus
+```
+
+`herdr worktree create`는 쓰지 않습니다 — worktree를 별도 workspace로 열어 그룹이 흩어집니다. tab이 붐비면 결과를 회수한 pane을 닫고, 같은 그룹에 두 번째 tab을 만들지 않습니다. 세부 절차는 [`examples/herdr/herdr_orchestrator.md`](examples/herdr/herdr_orchestrator.md) §1-1, §1-2.
+
 ## 섀도 모드 → 실행 전환
 
 설치 직후 지시 블록에는 **SHADOW MODE: ON**이 들어 있습니다. 라우팅과 기록만 하고 워커를 띄우지 않습니다. 다음을 마친 뒤 사람이 그 줄을 지웁니다.
@@ -407,6 +437,8 @@ python3 .routing/migrate_models.py .routing/models.json .routing/models.example.
 bash /tmp/jtr/init_routing.sh --ref v2.5.0
 ```
 
+v2.5.8 → v2.5.9: `init_routing.sh`를 다시 실행하면 지시 블록에 작업 위치·tab 규칙이 들어갑니다. `models.json`은 바뀌지 않습니다. 새 필드(`work_order.workspace` 객체, `herdr_tab_id`, `task_record.group_id`)는 선택 항목이고, 작업 위치·tab 검사는 v2.5.9 이후에 쓴 기록에만 적용됩니다.
+
 v2.5.7 → v2.5.8: `init_routing.sh`를 다시 실행하면 기존 `models.json`에 `fallback` 블록이 **`mode: "ask"`로** 추가됩니다(체인이 기본 모델 문자열을 가리키므로 검토 전에는 자동 전환하지 않음). `fallback.roles`를 실제 요금제에 맞게 고친 뒤 `mode`를 `auto`로 바꾸세요. 새 task_record 필드(`quota_exhaustions`, `model_fallbacks`)는 선택 항목이라 기존 기록은 그대로 통과합니다.
 
 v2.5.6 → v2.5.7: `init_routing.sh`를 다시 실행하면 `.routing/playbooks/`가 생기고 `INSTALLED.json`에 해시가 기록됩니다. `task_record.playbook_sha256`은 선택 항목이라 기존 기록은 그대로 통과합니다. 설치 명령과 `models.json` 형식은 바뀌지 않았습니다.
@@ -437,10 +469,14 @@ v2.5.5 → v2.5.6: 새 task_record 필드(`playbook_id`, `design_note`, `consult
 | `[WARN] fallback.roles.<id>: every candidate is on '<harness>'` | 대체 후보가 모두 원래와 같은 하네스라 하네스 단위 한도에선 쓸 후보가 없음. 다른 하네스 후보를 넣거나, 실제로 모델 단위 한도면 `adapters.<harness>.quota_scope`를 `model`로 |
 | `[FAIL] ... model_fallbacks[...] switched ... to undeclared` | 호스트가 `fallback.roles`에 없는 모델로 스스로 바꿈(MODEL-3, MODEL-6). 후보를 `models.json`에 추가하거나, 사용자가 고른 것이면 `decided_by: "user"`로 기록 |
 | 사용량 소진인데 대체가 안 일어남 | `resolve_models.py --role <id> --exhausted <harness>`로 후보 상태 확인. `mode`가 `ask`/`off`인지, 그 역할에 프롬프트 오버라이드가 있는지(항상 ask), `max_switches_per_order`를 넘었는지 확인 |
+| `[FAIL] ... writes product files but has no own worktree and branch` | 쓰기 지시서는 작성자가 하나여도 전용 worktree·브랜치가 필요(ORDER-11). `workspace`에 `location: worktree`, `worktree_path`, `branch`를 채움 |
+| `[FAIL] ... must run in a detached worktree at a fixed commit` / `reviews/tests inside a writer's worktree` | 검토·특수 검사는 고정 커밋의 detached worktree에서(`git worktree add --detach <path> <sha>`) |
+| `[FAIL] ... opened in several Herdr tabs` | 같은 과제·그룹의 pane이 여러 tab에 열림(ORDER-12). 그룹 tab 안에서 `herdr pane split`으로 열고, `herdr worktree create`는 쓰지 않음 |
 | 잘못된 하네스에 블록이 들어감 | 해당 파일에서 마커 블록을 지우고 `--harness`로 재실행 |
 
 ## 버전
 
+- **2.5.9-draft** — 작업 위치(ORDER-11): 읽기 전용 지시서는 호스트 체크아웃, 쓰는 워커는 하나여도 전용 worktree·브랜치(`jev/`, 스트림 `--<stream>`, `proto/`, `hotfix/`), 수리·사용량 소진 재실행은 같은 worktree, 검토·특수 검사는 고정 커밋의 detached worktree, 정리 규칙. Herdr 배치(ORDER-12): 저장소당 workspace 하나, 호스트 전용 tab, 그룹(기본 과제)당 tab 하나, `herdr worktree create` 미사용. `delegation.work_location`·`herdr_layout`, `work_order.workspace`(객체)·`herdr_tab_id`, `task_record.group_id`·`herdr_tab_id`, `verify_routing` 검사 추가. 스테이지·역할·워크플로·임계값·모델 설정·Jev 문항은 변경 없음.
 - **2.5.8-draft** — 사용량 소진 시 대체 모델(MODEL-6): `models.json`에 역할별 `fallback` 체인과 `adapters.*.quota_scope`, 정책 JSON에 `model_routing.fallback`(판단 신호·건너뛰기 규칙·재실행 방식), `task_record.quota_exhaustions`·`model_fallbacks` 추가. 모드 auto/ask/off, 검토자 독립성 유지, 모든 후보 소진 시 BLOCKED. `resolve_models.py --exhausted/--author/--fallbacks`, `verify_routing`의 후보 preflight와 미선언 대체 검출, `migrate_models.py`의 `fallback` 추가(ask 모드). 스테이지·역할·워크플로·임계값·Jev 문항은 변경 없음.
 - **2.5.7-draft** — playbook을 파일로 분리: `playbooks/<id>.md`(Markdown + frontmatter)가 단계·보고 증거·노트의 유일한 출처가 되고, `playbooks.catalog`는 id → 경로만 남김. 설치 시 `.routing/playbooks/`로 복사·해시 기록, `verify_routing`이 파일 형식과 규칙 ID를 검사, `task_record.playbook_sha256` 추가. 유형별 참고 문서 9개를 지우고 새 검사 항목 5개는 `modifiers`로 옮김. 단계 문장·선택 규칙·스테이지·역할·Jev 문항은 변경 없음.
 - **2.5.6-draft** — ① advisor가 전혀 호출되지 않던 문제 수정: 긍정 발동 트리거(ADV-1..5), 평가 시점, 지시서 기본값·출력 계약, skip 기록 의무, `task_record.consultations_evaluated`, `needs_specialist`를 트리거로 승격(ROLE-8, ROLE-9, ORDER-10). ② 코드 품질 절 신설(QUAL-1..11): 작업 유형별 playbook, design_note, 최소 diff, 검증 가능한 단위, 근본 원인, 동작 기준 테스트, 실제 산출물 증명, diff 정리, 증명 있는 검토 지적, 보고서·PR 형식. `templates.worker_report`·`templates.review_report` 추가. 스테이지·역할·임계값·Jev 문항은 변경 없음.
