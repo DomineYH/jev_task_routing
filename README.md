@@ -198,10 +198,13 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
    {
      "default":  { "harness": null, "model": null, "effort": null },
      "roles": {
-       "planner":       { "harness": "codex",    "model": "gpt-6-astra",      "effort": "medium" },
-       "implementer":   { "harness": "codex",    "model": "gpt-6.1-sol",      "effort": "high" },
-       "task-verifier": { "harness": "agy",      "model": "gemini-3.8-flash", "effort": "high" },
-       // inspector, researcher, tester, advisor ...
+       "planner":       { "harness": "claude", "model": "claude-fable-5-2",  "effort": "high" },
+       "implementer":   { "harness": "claude", "model": "claude-opus-5-5",   "effort": "high" },
+       "task-verifier": { "harness": "agy",    "model": "gemini-4-neon",     "effort": "high" },
+       "inspector":     { "harness": "agy",    "model": "gemini-4-hydrogen", "effort": "high" },
+       "researcher":    { "harness": "agy",    "model": "gemini-4-neon",     "effort": "medium" },
+       "tester":        { "harness": "agy",    "model": "gemini-4-hydrogen", "effort": "high" },
+       "advisor":       { "harness": "codex",  "model": "gpt-6.3-astra",     "effort": "high" }
      },
      "active_profile": "standard",          // "high_assurance"로 바꾸면 task-verifier가 codex/gpt-6-astra로 상향
      "profiles": { "standard": {...}, "high_assurance": {...} },
@@ -249,7 +252,7 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
    |---|---|---|
    | planner | Opus 5.5 · high | 설계 판단·트레이드오프가 핵심이고 호출 횟수가 적음 |
    | implementer | Sonnet 5.5 · high | 토큰을 가장 많이 쓰는 역할. 코딩 성능이 좋으면서 호스트와 같은 계정 한도를 덜 소모 |
-   | task-verifier | Opus 5.5 · high → Sonnet 5.5 · high | 미묘한 결함을 잡는 검토라 Opus. 구현자가 Sonnet으로 대체된 경우에도 다른 모델이 됨. 작성자가 Opus면 Sonnet으로(ROLE-7) |
+   | task-verifier | Opus 5.5 · high → Sonnet 5.5 · high | 미묘한 결함을 잡는 검토라 Opus. 기본 implementer가 Opus이므로 그 작업을 검토할 때는 Opus를 건너뛰고 Sonnet으로(ROLE-7) |
    | inspector | Haiku 5.5 · high | 범위가 정해진 저장소 사실 조회(코드·호출자·테스트 위치) — 작은 모델로 충분, effort로 꼼꼼함 보강 |
    | researcher | Sonnet 5.5 · medium | 공식 출처 판별과 요약 — 범용 모델이면 충분 |
    | tester | Sonnet 5.5 · medium | 정해진 검사 실행과 실제 결과 보고 — 판단보다 실행 위주 |
@@ -321,13 +324,13 @@ task_record는 `.routing/tasks/<task_id>.json`에 저장합니다(`templates.tas
 - 가를 수 없으면 자문 지시서 발행: `decision_question="주문 조회 캐시를 모듈 내부에 둘 것인가, 공용 계층으로 뺄 것인가"`, `write_scope=[".routing/evidence/RM-072-adv-1.json"]`
 - advisor가 권고·가정·위험·"권고가 틀렸음을 보일 가장 작은 검사"를 돌려줌 → 호스트가 결정을 `coordinator_decisions`에 기록한 뒤 지시서를 개정. 조언을 implementer에게 그대로 전달하지 않음(ORDER-10)
 
-### 예시: 구현 중 codex 사용량 소진 (대체 모델 발동)
+### 예시: 검토 중 agy 사용량 소진 (대체 모델 발동)
 
-- implementer pane(codex/gpt-6.1-sol)에 "usage limit reached, resets in 3h" 메시지 → 호스트가 pane에서 직접 확인하고 `quota_exhaustions`에 `{harness: codex, scope: harness, reset_at: ...}` 기록. 리셋이 15분 안이 아니므로 기다리지 않음
-- `resolve_models.py --role implementer --exhausted codex` → `claude/claude-sonnet-5-5/high` → 모드 `auto`라 새 pane(`claude --model claude-sonnet-5-5 --effort high`)에서 같은 지시서를 revision 2로 재발행. 이미 커밋된 단위 2개는 유지, 커밋 안 된 변경은 `uncommitted_changes_ref`에 저장만
-- 검토: task-verifier 기본값은 agy/gemini라 그대로. agy도 소진됐다면 `--author claude:claude-sonnet-5-5`로 해석 → 1순위 Opus 5.5가 작성자와 다르므로 그대로 Opus로 검토
-- 같은 과제에서 advisor가 codex 소진으로 대체될 때, 자문 대상이 Opus로 대체된 planner의 계획이면 `--author claude:claude-opus-5-5` → Opus를 건너뛰고 Sonnet 5.5 · high
-- 다음 과제의 implementer는 codex 소진 기록이 끝난 뒤 다시 codex/gpt-6.1-sol로 해석됨
+- task-verifier pane(agy/gemini-4-neon)에 "quota exceeded, resets in 3h" 메시지 → 호스트가 pane에서 직접 확인하고 `quota_exhaustions`에 `{harness: agy, scope: harness, reset_at: ...}` 기록. 리셋이 15분 안이 아니므로 기다리지 않음
+- 검토 대상은 implementer(claude/claude-opus-5-5)가 만든 커밋 → `resolve_models.py --role task-verifier --exhausted agy --author claude:claude-opus-5-5` → 1순위 Opus 5.5는 작성자와 같아 건너뛰고(ROLE-7) `claude/claude-sonnet-5-5/high` → 모드 `auto`라 그룹 tab에 새 pane(`claude --model claude-sonnet-5-5 --effort high`)을 띄워 같은 커밋의 detached worktree에서 revision 2로 처음부터 검토
+- 같은 과제에서 inspector·researcher·tester도 agy이므로 소진 기록이 남아 있는 동안은 각자의 대체 모델(Haiku 5.5, Sonnet 5.5)로 해석됨
+- planner·implementer는 기본값과 대체 모델이 모두 claude라, claude 사용량이 다 되면 쓸 후보가 없어 `BLOCKED`(`quota_exhausted`)가 되고 호스트는 리셋 시각을 알림 — `verify_routing`이 이 상태를 경고함
+- 다음 과제의 task-verifier는 agy 소진 기록이 끝난 뒤 다시 agy/gemini-4-neon으로 해석됨
 
 ## 코드 품질과 playbook (QUAL)
 
@@ -476,6 +479,7 @@ v2.5.5 → v2.5.6: 새 task_record 필드(`playbook_id`, `design_note`, `consult
 
 ## 버전
 
+- **기본 모델 변경 (2026-12-21, 정책 2.5.9-draft 그대로)** — planner claude/claude-fable-5-2·high, implementer claude/claude-opus-5-5·high, task-verifier agy/gemini-4-neon·high, inspector agy/gemini-4-hydrogen·high, researcher agy/gemini-4-neon·medium, tester agy/gemini-4-hydrogen·high, advisor codex/gpt-6.3-astra·high. advisor가 planner와 다른 모델이 되어 ROLE-8 경고 해소. planner·implementer는 대체 체인도 claude뿐이라 claude 소진 시 BLOCKED(검증 경고). 기존 설치의 `models.json` roles는 마이그레이션이 건드리지 않으므로 직접 바꿔야 함.
 - **2.5.9-draft** — 작업 위치(ORDER-11): 읽기 전용 지시서는 호스트 체크아웃, 쓰는 워커는 하나여도 전용 worktree·브랜치(`jev/`, 스트림 `--<stream>`, `proto/`, `hotfix/`), 수리·사용량 소진 재실행은 같은 worktree, 검토·특수 검사는 고정 커밋의 detached worktree, 정리 규칙. Herdr 배치(ORDER-12): 저장소당 workspace 하나, 호스트 전용 tab, 그룹(기본 과제)당 tab 하나, `herdr worktree create` 미사용. `delegation.work_location`·`herdr_layout`, `work_order.workspace`(객체)·`herdr_tab_id`, `task_record.group_id`·`herdr_tab_id`, `verify_routing` 검사 추가. 스테이지·역할·워크플로·임계값·모델 설정·Jev 문항은 변경 없음.
 - **2.5.8-draft** — 사용량 소진 시 대체 모델(MODEL-6): `models.json`에 역할별 `fallback` 체인과 `adapters.*.quota_scope`, 정책 JSON에 `model_routing.fallback`(판단 신호·건너뛰기 규칙·재실행 방식), `task_record.quota_exhaustions`·`model_fallbacks` 추가. 모드 auto/ask/off, 검토자 독립성 유지, 모든 후보 소진 시 BLOCKED. `resolve_models.py --exhausted/--author/--fallbacks`, `verify_routing`의 후보 preflight와 미선언 대체 검출, `migrate_models.py`의 `fallback` 추가(ask 모드). 스테이지·역할·워크플로·임계값·Jev 문항은 변경 없음.
 - **2.5.7-draft** — playbook을 파일로 분리: `playbooks/<id>.md`(Markdown + frontmatter)가 단계·보고 증거·노트의 유일한 출처가 되고, `playbooks.catalog`는 id → 경로만 남김. 설치 시 `.routing/playbooks/`로 복사·해시 기록, `verify_routing`이 파일 형식과 규칙 ID를 검사, `task_record.playbook_sha256` 추가. 유형별 참고 문서 9개를 지우고 새 검사 항목 5개는 `modifiers`로 옮김. 단계 문장·선택 규칙·스테이지·역할·Jev 문항은 변경 없음.

@@ -103,6 +103,18 @@ models["requires_policy_version"] = ">=2.5.2"
 models["note"] = "Edit this file to change which harness/model/effort each delegated role runs on. The policy file never carries model settings. Prompt overrides in a request still take precedence (MODEL-1)."
 models["default"] = O(harness=None, model=None, effort=None)
 models["roles"] = O((rid, O(harness=r["harness"], model=r["model"], effort=r["effort"])) for rid, r in src["roles"].items())
+# 2026-12-21: shipped defaults replaced by the user's settings (order of src roles kept)
+SHIPPED_ROLES = {
+    "planner": ("claude", "claude-fable-5-2", "high"),
+    "implementer": ("claude", "claude-opus-5-5", "high"),
+    "task-verifier": ("agy", "gemini-4-neon", "high"),
+    "inspector": ("agy", "gemini-4-hydrogen", "high"),
+    "researcher": ("agy", "gemini-4-neon", "medium"),
+    "tester": ("agy", "gemini-4-hydrogen", "high"),
+    "advisor": ("codex", "gpt-6.3-astra", "high"),
+}
+for rid, (h, m, e) in SHIPPED_ROLES.items():
+    models["roles"][rid] = O(harness=h, model=m, effort=e)
 models["active_profile"] = "standard"
 models["profiles"] = O(
     standard=O(description="Settings as shipped; roles resolve from /roles.", roles=O()),
