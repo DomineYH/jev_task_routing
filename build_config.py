@@ -108,9 +108,9 @@ SHIPPED_ROLES = {
     "planner": ("claude", "claude-fable-5-2", "high"),
     "implementer": ("claude", "claude-opus-5-5", "high"),
     "task-verifier": ("agy", "gemini-4-neon", "high"),
-    "inspector": ("agy", "gemini-4-hydrogen", "high"),
+    "inspector": ("agy", "gemini-4-helium", "high"),
     "researcher": ("agy", "gemini-4-neon", "medium"),
-    "tester": ("agy", "gemini-4-hydrogen", "high"),
+    "tester": ("agy", "gemini-4-helium", "high"),
     "advisor": ("codex", "gpt-6.3-astra", "high"),
 }
 for rid, (h, m, e) in SHIPPED_ROLES.items():
