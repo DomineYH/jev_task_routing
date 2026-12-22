@@ -10,7 +10,7 @@ Usage:
   python3 .routing/resolve_models.py --fallbacks          # also list each role's quota fallback chain (MODEL-6)
   python3 .routing/resolve_models.py --role implementer --exhausted codex
                                                           # codex is out of quota: which settings now?
-  python3 .routing/resolve_models.py --role task-verifier --exhausted agy --author claude:claude-opus-5-5
+  python3 .routing/resolve_models.py --role task-verifier --exhausted agy --author claude:claude-opus-5-6
 
 Precedence per field, independently (harness, model, effort):
   1. request.prompt_overrides.roles.<role>.<field>

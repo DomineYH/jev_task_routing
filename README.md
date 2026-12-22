@@ -198,15 +198,15 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
    {
      "default":  { "harness": null, "model": null, "effort": null },
      "roles": {
-       "planner":       { "harness": "claude", "model": "claude-fable-5-2",  "effort": "high" },
-       "implementer":   { "harness": "claude", "model": "claude-opus-5-5",   "effort": "high" },
+       "planner":       { "harness": "claude", "model": "claude-opus-5-6",   "effort": "xhigh" },
+       "implementer":   { "harness": "claude", "model": "claude-opus-5-6",   "effort": "high" },
        "task-verifier": { "harness": "agy",    "model": "gemini-4-neon",     "effort": "high" },
        "inspector":     { "harness": "agy",    "model": "gemini-4-helium", "effort": "high" },
        "researcher":    { "harness": "agy",    "model": "gemini-4-neon",     "effort": "medium" },
        "tester":        { "harness": "agy",    "model": "gemini-4-helium", "effort": "high" },
        "advisor":       { "harness": "codex",  "model": "gpt-6.3-astra",     "effort": "high" }
      },
-     "active_profile": "standard",          // "high_assurance"로 바꾸면 task-verifier가 codex/gpt-6-astra로 상향
+     "active_profile": "standard",          // "high_assurance"로 바꾸면 task-verifier가 codex/gpt-6.3-astra(medium)로 바뀜
      "profiles": { "standard": {...}, "high_assurance": {...} },
      "router":   { "provider": "typesafe", "model": "jev-1.13.0", "api_key_env": "TYPESAFE_API_KEY", ... },
      "adapters": { "codex": { "efforts": ["low","medium","high"] }, ... }
@@ -233,15 +233,15 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
      "wait_if_reset_within_minutes": 15, // 리셋이 이 시간 안이면 바꾸지 않고 기다렸다가 같은 모델로 1회 재시도
      "max_switches_per_order": 2,
      "roles": {
-       "planner":       [ {"harness": "claude", "model": "claude-opus-5-5",   "effort": "high"} ],
-       "implementer":   [ {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "high"} ],
-       "task-verifier": [ {"harness": "claude", "model": "claude-opus-5-5",   "effort": "high"},
-                          {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "high"} ],
+       "planner":       [ {"harness": "claude", "model": "claude-opus-5-6",   "effort": "high"} ],
+       "implementer":   [ {"harness": "claude", "model": "claude-sonnet-5-6", "effort": "high"} ],
+       "task-verifier": [ {"harness": "claude", "model": "claude-opus-5-6",   "effort": "high"},
+                          {"harness": "claude", "model": "claude-sonnet-5-6", "effort": "high"} ],
        "inspector":     [ {"harness": "claude", "model": "claude-haiku-5-5",  "effort": "high"} ],
-       "researcher":    [ {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "medium"} ],
-       "tester":        [ {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "medium"} ],
-       "advisor":       [ {"harness": "claude", "model": "claude-opus-5-5",   "effort": "xhigh"},
-                          {"harness": "claude", "model": "claude-sonnet-5-5", "effort": "high"} ]
+       "researcher":    [ {"harness": "claude", "model": "claude-sonnet-5-6", "effort": "medium"} ],
+       "tester":        [ {"harness": "claude", "model": "claude-sonnet-5-6", "effort": "medium"} ],
+       "advisor":       [ {"harness": "claude", "model": "claude-opus-5-6",   "effort": "xhigh"},
+                          {"harness": "claude", "model": "claude-sonnet-5-6", "effort": "high"} ]
      }
    },
    "adapters": { "claude": { "efforts": ["low","medium","high","xhigh","max"], "quota_scope": "harness", ... } }
@@ -250,13 +250,13 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
 
    | 역할 | 대체 모델 · effort | 이유 |
    |---|---|---|
-   | planner | Opus 5.5 · high | 설계 판단·트레이드오프가 핵심이고 호출 횟수가 적음 |
-   | implementer | Sonnet 5.5 · high | 토큰을 가장 많이 쓰는 역할. 코딩 성능이 좋으면서 호스트와 같은 계정 한도를 덜 소모 |
-   | task-verifier | Opus 5.5 · high → Sonnet 5.5 · high | 미묘한 결함을 잡는 검토라 Opus. 기본 implementer가 Opus이므로 그 작업을 검토할 때는 Opus를 건너뛰고 Sonnet으로(ROLE-7) |
+   | planner | Opus 5.6 · high | 기본값(Opus 5.6 · xhigh)과 같은 모델에 effort만 낮춤 — 같은 claude 하네스라 사용량 소진 때는 함께 건너뛰어짐(검증 경고) |
+   | implementer | Sonnet 5.6 · high | 토큰을 가장 많이 쓰는 역할. 코딩 성능이 좋으면서 호스트와 같은 계정 한도를 덜 소모 |
+   | task-verifier | Opus 5.6 · high → Sonnet 5.6 · high | 미묘한 결함을 잡는 검토라 Opus. 기본 implementer가 Opus이므로 그 작업을 검토할 때는 Opus를 건너뛰고 Sonnet으로(ROLE-7) |
    | inspector | Haiku 5.5 · high | 범위가 정해진 저장소 사실 조회(코드·호출자·테스트 위치) — 작은 모델로 충분, effort로 꼼꼼함 보강 |
-   | researcher | Sonnet 5.5 · medium | 공식 출처 판별과 요약 — 범용 모델이면 충분 |
-   | tester | Sonnet 5.5 · medium | 정해진 검사 실행과 실제 결과 보고 — 판단보다 실행 위주 |
-   | advisor | Opus 5.5 · xhigh → Sonnet 5.5 · high | 결정 하나에 대한 두 번째 의견, 호출 드묾. planner가 Opus로 대체돼 그 계획을 자문할 땐 Sonnet으로(ROLE-7) |
+   | researcher | Sonnet 5.6 · medium | 공식 출처 판별과 요약 — 범용 모델이면 충분 |
+   | tester | Sonnet 5.6 · medium | 정해진 검사 실행과 실제 결과 보고 — 판단보다 실행 위주 |
+   | advisor | Opus 5.6 · xhigh → Sonnet 5.6 · high | 결정 하나에 대한 두 번째 의견, 호출 드묾. 기본 planner·implementer가 Opus 5.6이라 그 작업을 자문할 땐 Opus를 건너뛰고 Sonnet으로(ROLE-7) |
 
    - 기본 체인은 모든 역할을 **`claude` 하네스(Claude Code)** 로 보냅니다. 모델은 별칭(`opus`)이 아닌 전체 ID로 적어, 새 모델이 나와도 해석 결과가 조용히 바뀌지 않게 합니다(MODEL-3). 실행은 pane에서 `claude --model <id> --effort <level>`.
    - **주의**: Claude Code 호스트와 claude 워커는 같은 계정 사용량을 나눠 씁니다. 대체가 길어지면 호스트까지 멈출 수 있어 토큰을 많이 쓰는 역할은 Sonnet/Haiku로 두었습니다. 문서상 Opus 별도 한도가 명시돼 있지 않아 `quota_scope`는 `harness`입니다 — claude 하네스가 소진되면 모든 역할이 BLOCKED가 됩니다. Fable 5.2는 사용량 크레딧이 필요할 수 있어 기본 체인에 넣지 않았습니다.
@@ -271,7 +271,7 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
    python3 .routing/resolve_models.py --fallbacks                                   # 역할별 대체 체인과 각 후보의 preflight 결과
    python3 .routing/resolve_models.py --role implementer --exhausted codex           # codex가 소진됐을 때 구현자가 쓸 모델
    python3 .routing/resolve_models.py --role advisor --exhausted codex \
-       --author claude:claude-opus-5-5                                              # 자문 대상이 Opus 작성물이면 advisor는 Sonnet으로
+       --author claude:claude-opus-5-6                                              # 자문 대상이 Opus 작성물이면 advisor는 Sonnet으로
    ```
 3. **API 키** — `models.json#/router/api_key_env`에 적힌 변수(기본 `TYPESAFE_API_KEY`)를 `export` (셸 프로필이나 시크릿 매니저에; `.env`를 커밋하지 마세요). 그 뒤 `--ping`으로 확인.
 4. **커밋** — `git add .routing CLAUDE.md|AGENTS.md .gitignore && git commit`
@@ -327,8 +327,8 @@ task_record는 `.routing/tasks/<task_id>.json`에 저장합니다(`templates.tas
 ### 예시: 검토 중 agy 사용량 소진 (대체 모델 발동)
 
 - task-verifier pane(agy/gemini-4-neon)에 "quota exceeded, resets in 3h" 메시지 → 호스트가 pane에서 직접 확인하고 `quota_exhaustions`에 `{harness: agy, scope: harness, reset_at: ...}` 기록. 리셋이 15분 안이 아니므로 기다리지 않음
-- 검토 대상은 implementer(claude/claude-opus-5-5)가 만든 커밋 → `resolve_models.py --role task-verifier --exhausted agy --author claude:claude-opus-5-5` → 1순위 Opus 5.5는 작성자와 같아 건너뛰고(ROLE-7) `claude/claude-sonnet-5-5/high` → 모드 `auto`라 그룹 tab에 새 pane(`claude --model claude-sonnet-5-5 --effort high`)을 띄워 같은 커밋의 detached worktree에서 revision 2로 처음부터 검토
-- 같은 과제에서 inspector·researcher·tester도 agy이므로 소진 기록이 남아 있는 동안은 각자의 대체 모델(Haiku 5.5, Sonnet 5.5)로 해석됨
+- 검토 대상은 implementer(claude/claude-opus-5-6)가 만든 커밋 → `resolve_models.py --role task-verifier --exhausted agy --author claude:claude-opus-5-6` → 1순위 Opus 5.6는 작성자와 같아 건너뛰고(ROLE-7) `claude/claude-sonnet-5-6/high` → 모드 `auto`라 그룹 tab에 새 pane(`claude --model claude-sonnet-5-6 --effort high`)을 띄워 같은 커밋의 detached worktree에서 revision 2로 처음부터 검토
+- 같은 과제에서 inspector·researcher·tester도 agy이므로 소진 기록이 남아 있는 동안은 각자의 대체 모델(Haiku 5.5, Sonnet 5.6)로 해석됨
 - planner·implementer는 기본값과 대체 모델이 모두 claude라, claude 사용량이 다 되면 쓸 후보가 없어 `BLOCKED`(`quota_exhausted`)가 되고 호스트는 리셋 시각을 알림 — `verify_routing`이 이 상태를 경고함
 - 다음 과제의 task-verifier는 agy 소진 기록이 끝난 뒤 다시 agy/gemini-4-neon으로 해석됨
 
@@ -479,6 +479,7 @@ v2.5.5 → v2.5.6: 새 task_record 필드(`playbook_id`, `design_note`, `consult
 
 ## 버전
 
+- **Opus·Sonnet 5.6 전환 (2026-12-22, 정책 2.5.9-draft 그대로)** — planner claude/claude-opus-5-6·xhigh, implementer claude/claude-opus-5-6·high, 대체 체인의 Opus·Sonnet을 5.6으로(Haiku는 5.5 유지), high_assurance의 task-verifier를 codex/gpt-6.3-astra·medium으로. 나머지 역할은 그대로.
 - **기본 모델 변경 (2026-12-21, 정책 2.5.9-draft 그대로)** — planner claude/claude-fable-5-2·high, implementer claude/claude-opus-5-5·high, task-verifier agy/gemini-4-neon·high, inspector agy/gemini-4-helium·high, researcher agy/gemini-4-neon·medium, tester agy/gemini-4-helium·high, advisor codex/gpt-6.3-astra·high. advisor가 planner와 다른 모델이 되어 ROLE-8 경고 해소. planner·implementer는 대체 체인도 claude뿐이라 claude 소진 시 BLOCKED(검증 경고). 기존 설치의 `models.json` roles는 마이그레이션이 건드리지 않으므로 직접 바꿔야 함.
 - **2.5.9-draft** — 작업 위치(ORDER-11): 읽기 전용 지시서는 호스트 체크아웃, 쓰는 워커는 하나여도 전용 worktree·브랜치(`jev/`, 스트림 `--<stream>`, `proto/`, `hotfix/`), 수리·사용량 소진 재실행은 같은 worktree, 검토·특수 검사는 고정 커밋의 detached worktree, 정리 규칙. Herdr 배치(ORDER-12): 저장소당 workspace 하나, 호스트 전용 tab, 그룹(기본 과제)당 tab 하나, `herdr worktree create` 미사용. `delegation.work_location`·`herdr_layout`, `work_order.workspace`(객체)·`herdr_tab_id`, `task_record.group_id`·`herdr_tab_id`, `verify_routing` 검사 추가. 스테이지·역할·워크플로·임계값·모델 설정·Jev 문항은 변경 없음.
 - **2.5.8-draft** — 사용량 소진 시 대체 모델(MODEL-6): `models.json`에 역할별 `fallback` 체인과 `adapters.*.quota_scope`, 정책 JSON에 `model_routing.fallback`(판단 신호·건너뛰기 규칙·재실행 방식), `task_record.quota_exhaustions`·`model_fallbacks` 추가. 모드 auto/ask/off, 검토자 독립성 유지, 모든 후보 소진 시 BLOCKED. `resolve_models.py --exhausted/--author/--fallbacks`, `verify_routing`의 후보 preflight와 미선언 대체 검출, `migrate_models.py`의 `fallback` 추가(ask 모드). 스테이지·역할·워크플로·임계값·Jev 문항은 변경 없음.

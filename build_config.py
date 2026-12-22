@@ -103,10 +103,10 @@ models["requires_policy_version"] = ">=2.5.2"
 models["note"] = "Edit this file to change which harness/model/effort each delegated role runs on. The policy file never carries model settings. Prompt overrides in a request still take precedence (MODEL-1)."
 models["default"] = O(harness=None, model=None, effort=None)
 models["roles"] = O((rid, O(harness=r["harness"], model=r["model"], effort=r["effort"])) for rid, r in src["roles"].items())
-# 2026-12-21: shipped defaults replaced by the user's settings (order of src roles kept)
+# 2026-12-21 / 2026-12-22 (Opus·Sonnet 5.6): shipped defaults replaced by the user's settings (order of src roles kept)
 SHIPPED_ROLES = {
-    "planner": ("claude", "claude-fable-5-2", "high"),
-    "implementer": ("claude", "claude-opus-5-5", "high"),
+    "planner": ("claude", "claude-opus-5-6", "xhigh"),
+    "implementer": ("claude", "claude-opus-5-6", "high"),
     "task-verifier": ("agy", "gemini-4-neon", "high"),
     "inspector": ("agy", "gemini-4-helium", "high"),
     "researcher": ("agy", "gemini-4-neon", "medium"),
@@ -120,7 +120,7 @@ models["profiles"] = O(
     standard=O(description="Settings as shipped; roles resolve from /roles.", roles=O()),
     high_assurance=O(
         description="Independent review on a model at least as strong as the implementer; use for security/data-sensitive repositories.",
-        roles=O(**{"task-verifier": O(harness="codex", model="gpt-6-astra", effort="high")}),
+        roles=O(**{"task-verifier": O(harness="codex", model="gpt-6.3-astra", effort="medium")}),
     ),
 )
 # 2.5.8: quota fallback chains (MODEL-6). Every role falls back to the claude harness (Claude Code).
@@ -137,13 +137,13 @@ models["fallback"] = O(
     wait_if_reset_within_minutes=15,
     max_switches_per_order=2,
     roles=O(
-        planner=[_c("claude", "claude-opus-5-5", "high")],
-        implementer=[_c("claude", "claude-sonnet-5-5", "high")],
-        **{"task-verifier": [_c("claude", "claude-opus-5-5", "high"), _c("claude", "claude-sonnet-5-5", "high")]},
+        planner=[_c("claude", "claude-opus-5-6", "high")],
+        implementer=[_c("claude", "claude-sonnet-5-6", "high")],
+        **{"task-verifier": [_c("claude", "claude-opus-5-6", "high"), _c("claude", "claude-sonnet-5-6", "high")]},
         inspector=[_c("claude", "claude-haiku-5-5", "high")],
-        researcher=[_c("claude", "claude-sonnet-5-5", "medium")],
-        tester=[_c("claude", "claude-sonnet-5-5", "medium")],
-        advisor=[_c("claude", "claude-opus-5-5", "xhigh"), _c("claude", "claude-sonnet-5-5", "high")],
+        researcher=[_c("claude", "claude-sonnet-5-6", "medium")],
+        tester=[_c("claude", "claude-sonnet-5-6", "medium")],
+        advisor=[_c("claude", "claude-opus-5-6", "xhigh"), _c("claude", "claude-sonnet-5-6", "high")],
     ),
 )
 models["router"] = O(
@@ -160,7 +160,7 @@ models["adapters"] = O(
     codex=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], quota_scope="harness", notes="verify effort strings against the installed codex adapter"),
     agy=O(efforts=["low", "medium", "high"], launch_channels=["herdr_pane"], quota_scope="harness", notes="verify against the installed agy adapter"),
     opencode=O(efforts=["low", "medium", "high", "max"], launch_channels=["herdr_pane"], quota_scope="harness", notes="'max' used by tester in shipped settings; confirm the adapter accepts it; must be started in its TUI"),
-    claude=O(efforts=["low", "medium", "high", "xhigh", "max"], launch_channels=["herdr_pane"], quota_scope="harness", notes="same harness as a Claude Code host: still a Herdr pane, never the host's Agent/subagent tool (ORDER-9); efforts per Claude Code model-config docs (Opus/Sonnet/Haiku 5.5: low..max), launch with --model <id> --effort <level>; quota is the host's account quota too"),
+    claude=O(efforts=["low", "medium", "high", "xhigh", "max"], launch_channels=["herdr_pane"], quota_scope="harness", notes="same harness as a Claude Code host: still a Herdr pane, never the host's Agent/subagent tool (ORDER-9); efforts per Claude Code model-config docs (Opus/Sonnet 5.6, Haiku 5.5: low..max), launch with --model <id> --effort <level>; quota is the host's account quota too"),
 )
 models["version"] = "1.2.0"
 models["requires_policy_version"] = ">=2.5.8"
