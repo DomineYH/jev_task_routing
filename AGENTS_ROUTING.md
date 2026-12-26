@@ -1,5 +1,5 @@
 <!-- jev-routing:start (managed by init_routing.sh — do not edit between markers) -->
-## Task routing (jev_task_routing v2.5.10-draft)
+## Task routing (jev_task_routing v2.5.11-draft)
 
 - **Started with a work order? Then you are a worker, not the host.** If the message that started this session carries an `order_id` and a `role_id`, ignore the rest of this block and follow that order only (AUTH-3, ENF-7).
 - Policy (rule IDs): `.routing/ROUTING_POLICY.md` · Config: `.routing/jev_task_routing.json` · Models: `.routing/models.json` (the only place harness/model/effort live; MODEL-5) · Schemas: `.routing/*.schema.json` · Playbooks: `.routing/playbooks/<id>.md`

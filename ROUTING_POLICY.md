@@ -1,8 +1,8 @@
-# Jev Task Routing Policy — v2.5.10-draft
+# Jev Task Routing Policy — v2.5.11-draft
 
 Normative companion to `jev_task_routing.json` and `models.json`. The policy JSON holds every machine-readable value except model settings (thresholds, stage lists, templates, the Jev question rubric); `models.json` holds harness/model/effort for every delegated role, the router connection, profiles, adapter capabilities and the quota fallback chains. This document holds the rules, each stated **once** under a stable ID. JSON fields named `rule_refs` point here. When the two disagree, the JSON value wins for numbers and enums; this document wins for behavior.
 
-Nothing in either file enforces itself. Section 11 lists what the host executor must implement before any rule here can be trusted at runtime. Section 13 states how code is written and reviewed inside an order.
+Nothing in either file enforces itself. Section 11 lists what the host executor must implement before any rule here can be trusted at runtime. Section 13 states how code is written and reviewed inside an order. The change history is `CHANGELOG.md` in the source repository; it is not installed.
 
 Terminology: **host** = the already-running coordinating session. **worker** = a delegated role session launched by the host. **order** = a host-issued work order (`templates.work_order`). **Jev** = the TypeSafe semantic classifier called with the 14 questions in `jev.questions`.
 
@@ -241,7 +241,7 @@ These are preconditions for using any rule above in automation. None is satisfie
 
 ## 13. Code quality (QUAL)
 
-How code is written and reviewed inside an order. Values live in `code_quality`; playbook selection lives in `playbooks` and each playbook's text in `playbooks/<id>.md`. These rules add no stage, role or Jev call; they change what an implementation order asks for, what its report contains and what a review checks. Adapted from the pstack playbooks and principle skills (`sources.adapted_from`).
+How code is written and reviewed inside an order. Values live in `code_quality`; playbook selection lives in `playbooks` and each playbook's text in `playbooks/<id>.md`. These rules add no stage, role or Jev call; they change what an implementation order asks for, what its report contains and what a review checks. Adapted from the pstack playbooks and principle skills (`playbooks/NOTICE.md`).
 
 **QUAL-1 Playbook binding.** At `READY_FOR_PREFLIGHT` the host takes the first matching entry of `playbooks.select`, reads the file that `playbooks.catalog.<id>.path` names (`.routing/playbooks/<id>.md`, the only source of the playbook's steps, report evidence and notes), records `task_record.playbook_id` and `task_record.playbook_sha256` (the hash of the file it read), and renders the file's `## Steps` verbatim and its frontmatter `report_evidence` into the implementation order (`playbook_ref`). The file's `## Notes` guide the host in writing the order and are not sent. A missing or malformed file blocks the order; the host never reconstructs steps from memory. A playbook orders the work and names the evidence the report must contain; it never selects or overrides the testing mode, workflow, roles or risk (VER-1, WF-1). Where a step and the accepted testing mode disagree on test order, the testing mode governs and the step's evidence (for example a reproduction) is still required. A step that says to delegate is carried out by the worker itself (AUTH-3).
 
@@ -264,159 +264,3 @@ How code is written and reviewed inside an order. Values live in `code_quality`;
 **QUAL-10 Report and PR form.** A worker report follows `templates.worker_report`: the goal restated first, then changes, units, verification on its surface, self-review and open decisions; each claim carries an evidence ref or the label measured / inferred / guess, and the host discards unlabeled unsupported claims. A PR the host is authorized to open (AUTH-4) follows `code_quality.pr_body`: title `type(scope): subject`; body within 40 lines under Why, What changed, Scope, Tradeoffs, Blast radius, Verification, empty sections dropped; long logs are linked, not pasted.
 
 **QUAL-11 Scaling.** `code_quality.applies` lists the rules that bind per risk. Minor carries QUAL-3, 7 and 8 only: no design note, no playbook ceremony. Standard and high carry QUAL-1..10. Emergency carries QUAL-3, 5 and 7 inside WF-5. An exploration prototype is exempt by design — throwaway code whose deliverable is the decision — and is never adopted without delivery reclassification (WF-4).
-
----
-
-## Appendix A — Changes from v2.4.0
-
-### v2.5.10-draft (2026-12-26) — route confirmation replaces shadow mode; five defects
-
-Diagnosis: shadow mode forbade launching workers, but INS/RES triggers require an evidence order before the Jev call, so shadow classifications ran on unfilled packets and their calibration would not carry over; ADV-1 and ADV-2 could not fire; and reinstalling silently restored the removed `SHADOW MODE: ON` line. A review on 2026-12-26 also reproduced five defects, listed under 2-6.
-
-1. New ORDER-13, `delegation.route_confirmation`, `task_record.route_confirmation`, `confirm_status.py`: the user confirms or corrects each route before workers start; standard and high go automatic after 20 clean confirmations in a row, minor never. VAL-1 and VAL-3 rewritten: confirmed routes are the calibration data, replay on records is the only shadow run left. `verify_routing` (records written under 2.5.10+): orders without a confirmation, minor dispatched by the host, a route changed by the host, record values that differ from the confirmed ones.
-2. `decision.evaluation`: applied one after another, CLS-3 (`risk=minor else risk=standard`) overwrote a high set by CLS-2 or an inherited floor. CLS-3 now runs only when CLS-2/2b did not fire, CLS-2c comes last, statuses have a priority, and CLS-10 no longer depends on "no rule fired", which could never hold.
-3. ENF-7: the routing block told every session that loads `CLAUDE.md`, workers in their worktrees included, that it is the host. It now opens with an exemption for sessions started with a work order.
-4. `migrate_models.py` adds efforts used by fallback candidates to an existing adapter entry; upgrades from 2.5.5-2.5.7 failed verification.
-5. ORDER-9 guard: Korean write verbs with endings (수정해줘) were missed, and an omitted `subagent_type` was allowed silently.
-6. ORDER-9 guard: read-only types (`Explore`, `Plan`) are denied only on a direct write instruction, no longer because a search request mentions merge, edit or commit; "do not modify" is not a write signal for any type.
-7. `init_routing.sh` installs the Herdr operations document as `.routing/herdr_orchestrator.md`, and the routing block names it.
-8. Regression tests under `tests/`. No stage, role, workflow, threshold, model setting or Jev question changed.
-
-### v2.5.9-draft (2026-12-11) — work location and Herdr tabs
-
-Diagnosis: SAFE-4 said only that concurrent writers use worktrees "or nonoverlapping edits", so a single writer, a repair, a reviewer, a tester and a prototype each had no stated place to work and no branch rule; reviewers could read a worktree that was still moving. ORDER-9 fixed the launch channel but not where a pane opens, so panes of one task scattered across tabs and workspaces — and `herdr worktree create` opens every worktree as its own workspace.
-
-1. New ORDER-11: work location by purpose — host checkout (no branch) for evidence, planning, consultation and post-deployment orders; own worktree and branch for every writer (`jev/`, `jev/<task>--<stream>`, `proto/`, `hotfix/`); same worktree for repair and quota relaunch; detached worktree at a fixed commit for review and special tests; integration worktree only for several streams; removal rules.
-2. New ORDER-12: one Herdr workspace per repository, host in its own tab, one tab per group (default group = task), later panes split inside that tab with `--cwd`, never `herdr worktree create`.
-3. `delegation.work_location`, `delegation.herdr_layout`, `enums.work_location`; `work_order.workspace` becomes an object (a string or null stays valid) and gains `herdr_tab_id`; `task_record.group_id`, `task_record.herdr_tab_id`.
-4. `verify_routing` (records written under 2.5.9+): writers need a worktree and branch, review/special-test orders a detached worktree with a commit and not a writer's path, one branch per worktree, one tab per task and per group; read-only orders with a branch are warned.
-5. SAFE-4 points to ORDER-11. No stage, role, workflow, threshold, model setting or Jev question changed.
-
-### v2.5.8-draft (2026-12-11) — quota fallback
-
-Diagnosis: when a worker's harness or model ran out of usage, nothing said what to do. MODEL-3 forbade any substitution, ORDER-8 only saw a silent pane after two 600 s checks, and a host that wanted to continue had to pick a model itself — the substitution MODEL-3 exists to prevent.
-
-1. New MODEL-6: declared per-role fallback chains in `models.json#/fallback/roles`, quota signals, harness- or model-wide exhaustion (`adapters.<harness>.quota_scope`), candidate skipping (exhausted, preflight, reviewer independence), modes `auto` / `ask` / `off`, relaunch under a new revision from the last committed unit, BLOCKED when every candidate is exhausted. MODEL-3 names MODEL-6 as its only exception; ORDER-8 hands a quota signal to MODEL-6 at once.
-2. `models.json` 1.2.0: `fallback` (mode, wait_if_reset_within_minutes, max_switches_per_order, roles) and `adapters.*.quota_scope`, both optional in the schema; shipped chains put every role on the `claude` harness (Claude Code, full model IDs): Opus 5.5 for planner, task-verifier and advisor, Sonnet 5.5 for implementer, researcher and tester, Haiku 5.5 for inspector; task-verifier and advisor carry a second model for the ROLE-7 skip. `adapters.claude.efforts` gains `xhigh` and `max`.
-3. `model_routing.fallback` in the policy JSON (signals, non-signals, skip rules, relaunch, records); `task_record.quota_exhaustions` and `task_record.model_fallbacks` (optional in the schema).
-4. `resolve_models.py --exhausted <harness>[:<model>] --author <harness>:<model>` prints the effective settings and the candidate list with skip reasons; `verify_routing` preflights every candidate, warns when a chain cannot leave an exhausted harness, and rejects a recorded `auto` switch to an undeclared candidate. `migrate_models.py` adds a missing `fallback` block in `ask` mode.
-5. No stage, role, workflow, threshold, playbook or Jev question changed.
-
-### v2.5.7-draft (2026-11-24) — playbooks as files
-
-Diagnosis: playbook steps and report evidence sat inside the generated `jev_task_routing.json`, so editing one playbook meant editing the generator and a 2,400-line config; a readable copy under `playbooks/` (PR #3) duplicated them with no check, and nine per-type notes there restated `modifiers` without reaching any order.
-
-1. `playbooks/<id>.md` (Markdown + frontmatter: `id`, `title`, `rule_refs`, `report_evidence`, `adapted_from`; sections `## Steps`, `## Notes`) is the only source of a playbook. `playbooks.catalog` keeps id → path; new `playbooks.render` states what is sent. Step text is unchanged from v2.5.6.
-2. QUAL-1: the host reads the file, sends `## Steps` verbatim and `report_evidence`, keeps `## Notes` host-side, records `task_record.playbook_sha256` (optional in the schema).
-3. `init_routing.sh` installs `playbooks/` into `.routing/playbooks/` and records each file's sha256 in `INSTALLED.json#/playbooks_sha256`.
-4. `verify_routing`: parses each catalog file (frontmatter keys and types, id = catalog key = file name, 1..6 numbered steps of at most 260 characters, non-empty `report_evidence`, every cited rule ID defined) and warns when an installed file differs from its install record.
-5. Per-type notes removed; their new checks moved to `modifiers` (ui_ux, database, api_integration, security, dependency_update), where MOD-1/MOD-2 already bind them.
-6. No stage, role, workflow, threshold, selection rule or Jev question changed.
-
-### v2.5.6-draft (2026-11-24) — advisor actually dispatches; code quality
-
-Diagnosis (advisor): every sentence about the role was an exclusion. The single trigger, `explicit_host_consultation`, was circular; `needs_specialist` and `specialist_question` were declared "hints only"; advisor owned no stage and sat in no workflow; it had no order defaults, no output contract and no report path (the order schema forbade any write); the host instruction block named it only in the budget sentence; `task_record` had no slot for it and `verify_routing` checked nothing. The only positive route (Q-2) needed a worker `NEEDS_DECISION`, which cannot occur in shadow mode. Shipped `models.json` also resolves advisor to the same harness, model and effort as planner. This is the v2.5.1 inspector/researcher defect again.
-
-Diagnosis (code quality): the policy governed who works and what counts as verified, but said nothing about how code is shaped, sized, sequenced or reviewed; implementer and task-verifier had no report contract, so "findings with evidence" was unenforceable.
-
-1. ROLE-8 rewritten; new ROLE-9 and `consultation_orders`: triggers ADV-1..5 (repeated failed repair, disputed finding, undecided design fork, costly-to-reverse decision at high risk, specialist flag), evaluation points, order defaults, output contract, mandatory skip record, `task_record.consultations_evaluated`.
-2. `needs_specialist` effect `triage_hint` → `consultation_trigger` (ADV-5).
-3. ORDER-10: advisor and task-verifier orders may name one report path under `.routing/evidence/`; schema updated (was `maxItems: 0`).
-4. New section 13 (QUAL-1..11) with `code_quality` and `playbooks` (bug_fix, feature, refactor, performance, investigation, prototype).
-5. `templates.worker_report`, `templates.review_report`; `work_order.playbook_ref` / `design_note_ref`; `task_record.playbook_id` / `design_note` (all optional in the schema, so v2.5.5 records stay valid).
-6. Stage summaries of `brief_plan`, `risk_design_recovery_plan`, `pre_change_risk_check`, `implement_and_verify`, `pr_if_authorized`, `independent_review_and_ci`, `conditional_repair` updated. No stage, role, workflow, threshold or Jev question added or changed.
-7. `verify_routing`: audits fired advisor triggers (ROLE-9) and blocking findings without proof (QUAL-9) in recorded reports, prints advisor usage across task records, warns when advisor and planner resolve to the same model.
-
-Not adopted from pstack, on purpose: parallel candidate runs (`arena`) and worker-side subagent fan-out (conflict with WF-2, AUTH-3, ORDER-9); "never block on the human" autonomy (conflicts with AUTH-4); fresh worker per repair round (pane reuse stays as in WF-2).
-
-### v2.5.5-draft (2026-11-04) — launch channel
-
-Observed: with a role configured on the host's own harness (`claude`), the host ran the role as a background subagent instead of a Herdr pane. Root cause: no document required a pane; `claude` had no adapter entry; the order did not record how a worker was launched.
-
-1. ORDER-9 + `delegation.launch_channel`: every delegated role is a Herdr pane; host subagent tools are not a launch channel for roles. Option B (read-only roles on tool-restricted subagents) documented as disabled with its preconditions.
-2. `work_order` gains `launch_channel` (schema: only `herdr_pane`) and `pane_id`.
-3. `models.json` adapters gain `launch_channels`; new `claude` adapter entry.
-4. ENF-2 clarified; `verify_routing` checks adapters, the order template and recorded orders.
-5. Claude Code enforcement: `hooks/jev_order9_guard.py` (PreToolUse, matcher `Agent|Task`) with per-project `.routing/hooks.json` (`mode` deny|ask|log); registered at user (default), project or local scope by the installer; `verify_routing` warns when a Claude Code project has no registration.
-
-### v2.5.4-draft (2026-11-03) — classification → work audit
-
-1. MOD-1: `ui_ux`, `database`, `security`, `api_integration` modifiers now also activate on their task type (v2.5.0 restructuring had kept only the flag route; v2.4.0 `activation_rules.modifiers` had both).
-2. CLS-7b: `analysis` × `delivery` → `NEEDS_CONTEXT` explicitly.
-3. `change_kind` gains `test_only` (EVID-2a); schema updated.
-
-### v2.5.3-draft (2026-11-03) — reconciled with AGENTS.md / herdr_orchestrator.md
-
-Source: a review of the project's `AGENTS.md` and `herdr_orchestrator.md` against this policy found five conflicts and seven restatements. Resolved here so that the lower documents can shrink to mechanics plus pointers.
-
-1. AUTH-1: the host never writes product code (the AGENTS.md sentence meant "have workers write it").
-2. AUTH-7 + `precedence`: explicit order among user authorization, orders, this policy, the harness operations doc and project prose.
-3. ROLE-7: a different review model is preferred, not sufficient; worker-pane reuse never extends to reviewing one's own output.
-4. WF-2: "one worker when one can finish" scoped to implementation workers; review/tester floors unchanged.
-5. ORDER-8 + `delegation.liveness`: completion signals include NEEDS_DECISION/BLOCKED/heartbeat timeout; 600 s heartbeat, two silent checks → BLOCKED; exit without report is not a result; allowed host actions while waiting.
-6. Reference project files live in `examples/herdr/`.
-
-### v2.5.2-draft (2026-11-03) — model settings in models.json
-
-1. `models.json` (+ `models.schema.json`) holds `roles.*.{harness,model,effort}`, `default`, `active_profile`/`profiles`, `router` (Jev connection), `adapters` (allowed efforts per harness). Shipped values are identical to v2.4.0's role settings and Jev connection.
-2. Policy `roles.<id>` lost harness/model/effort and gained `settings: models.json#/roles/<id>`; `jev.*` connection fields replaced by `connection: models.json#/router`; top-level `models_file` added. The schema now rejects model settings inside the policy.
-3. `model_routing.field_priority` gains the profile layer (MODEL-1); new MODEL-5.
-4. `resolve_models.py` prints the effective settings and source per field and runs the static adapter preflight.
-5. Installer creates `.routing/models.json` only when absent (it is a user-edited file) and always refreshes `models.example.json`.
-
-### v2.5.1-draft (2026-11-03) — evidence roles actually dispatch
-
-Diagnosis: in v2.4.0 every sentence mentioning inspector or researcher was an exclusion ("only when…", "…alone is not a trigger"); there was no positive trigger, no output contract, orders required a `read_scope` the host by definition did not know, and the two-call Jev budget made a NEEDS_CONTEXT → inspector → reevaluate cycle feel unaffordable. In shadow runs the roles were never dispatched.
-
-Changes:
-1. `decision.budgets.max_semantic_calls_per_task_revision` 2 → **5**; evidence orders never consume it (CLS-11).
-2. New `evidence_orders` section: positive triggers INS-1..7 / RES-1..5, host self-inspection cap, order defaults with scope tokens and a report write path, fixed output contracts, tool preflight (EVID-6, ORDER-7).
-3. Skipping a triggered order now requires a recorded reason (EVID-7); `task_record.evidence_orders_evaluated` added.
-4. `evidence_packet.external_contracts` and the `repo:`/`external:` unknowns convention added; schema enforces the prefix.
-5. Config file renamed to version-agnostic `jev_task_routing.json` (version inside).
-6. The Jev `needs_context` question is **unchanged**: triggers are host-side and pre-route, so classification calibration is unaffected.
-
-### v2.5.0-draft — restructuring
-
-Structural (no behavior change):
-- One normative statement per rule, keyed by ID; prose removed from the JSON. Word count 13,300 → ~4,300 (JSON, mostly the verbatim Jev rubric) + this document.
-- `migration` replaced by `provenance` (source SHA-256 recorded) and this appendix; the vestigial `restored_configurable_roles` key is gone.
-- New `templates.request` defines the host → router request shape that v2.4.0 referenced but never specified.
-- `enums` consolidated; `stages` and `modifiers` carry owner/activation fields instead of paragraphs.
-
-Semantic (small, additive — review before adoption):
-1. `needs_documentation` now activates a `docs` modifier (MOD-1).
-2. `require_independent_review` now inserts `independent_review_and_ci` into the minor workflow and makes task-verifier a candidate (WF-3).
-3. `needs_post_deployment_verification` now adds the tester post-deployment item under VER-8 conditions.
-4. `inherited_risk_floor` has a slot in `templates.request` and `templates.task_record` (CLS-2).
-5. The three flags above and the field above were declared in v2.4.0 but consumed nowhere.
-
-Unchanged: all 14 Jev questions and their criteria (byte-identical), all seven thresholds, the seven role settings, workflow stage lists, budgets, testing modes.
-
-## Appendix B — v2.4.0 section → rule map
-
-| v2.4.0 section | Now |
-|---|---|
-| host_orchestration | AUTH-1, AUTH-2, MODEL-4, CLS-11 |
-| model_routing, prompt_contract, roles.*.{harness,model,effort}, jev connection | MODEL-1..6, `model_routing`, `models.json` |
-| roles.* prose | ROLE-1..8, `roles` |
-| delegation_policy | AUTH-3, AUTH-5, AUTH-6, AUTH-7, ORDER-8, `delegation`, `precedence` |
-| work_order_contract | ORDER-1..7, `work_order`, `templates.work_order` |
-| question_protocol | Q-1, Q-2, `templates.worker_question` |
-| advisor_policy | ROLE-7, ROLE-8, ROLE-9, ORDER-10, `consultation_orders` |
-| evidence_preparation | EVID-1..7, `templates.evidence_packet`, `evidence_orders`, `enums` |
-| roles.inspector / roles.researcher activation | ROLE-4, ROLE-5, EVID-6, EVID-7, ORDER-7 |
-| jev.* | CLS-1, CLS-12, CLS-13, `jev` |
-| decision_policy | CLS-2..11, `decision` |
-| workflow_catalog, stage_contract | WF-1..5, `workflows`, `stages` |
-| modifiers, activation_rules | MOD-1..2, `modifiers`; role activation → ROLE-1..8 |
-| verification_policy.* | VER-1..11, `verification` |
-| execution_safety | SAFE-1..7 |
-| enforcement_requirements, migration.required_executor_changes | ENF-1..11 |
-| validation_policy | VAL-1..3, `validation` |
-| sources, reviews | `provenance`, `sources`, Appendix A |
-| — (new in 2.5.6) | QUAL-1..11, `code_quality`, `playbooks`, `templates.worker_report`, `templates.review_report` |
-| — (2.5.7) | `playbooks/<id>.md` (playbook text), `playbooks.render`, `task_record.playbook_sha256` |
-| — (2.5.9) | ORDER-11, ORDER-12, `delegation.work_location`, `delegation.herdr_layout`, `work_order.workspace` (object), `work_order.herdr_tab_id`, `task_record.group_id`, `task_record.herdr_tab_id` |
-| — (2.5.8) | MODEL-6, `models.json#/fallback`, `model_routing.fallback`, `task_record.quota_exhaustions`, `task_record.model_fallbacks` |
-| — (2.5.10) | ORDER-13, `decision.evaluation`, `delegation.route_confirmation`, `task_record.route_confirmation`, `confirm_status.py` |

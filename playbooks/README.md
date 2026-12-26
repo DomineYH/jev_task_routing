@@ -53,7 +53,7 @@ playbook은 `testing_mode`, 워크플로, 역할, 리스크를 고르거나 덮�
 ## 고치는 방법
 
 - 단계·보고 증거·노트는 이 폴더의 파일만 고친다. JSON은 건드리지 않는다.
-- 새 playbook을 추가하면 네 곳을 함께 고친다: 이 폴더의 `<id>.md`, `jev_task_routing.json#/playbooks/catalog`(경로)와 `select`(선택 조건), `jev_task_routing.schema.json#/$defs/playbookId`의 `enum`(id 추가). `build_config.py`도 같은 내용으로 맞춘다. `verify_routing.py`가 catalog와 enum이 다르면 FAIL을 낸다.
+- 새 playbook을 추가하면 네 곳을 함께 고친다: 이 폴더의 `<id>.md`, `jev_task_routing.json#/playbooks/catalog`(경로)와 `select`(선택 조건), `jev_task_routing.schema.json#/$defs/playbookId`의 `enum`(id 추가). `verify_routing.py`가 catalog와 enum이 다르면 FAIL을 낸다.
 - 고친 뒤 설치한 프로젝트에서 `python3 .routing/verify_routing.py`로 확인한다.
 
 출처 고지: [NOTICE.md](NOTICE.md)

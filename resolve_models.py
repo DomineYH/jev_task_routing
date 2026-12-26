@@ -8,8 +8,8 @@ Usage:
   python3 .routing/resolve_models.py --profile high_assurance
   python3 .routing/resolve_models.py --json               # machine-readable output
   python3 .routing/resolve_models.py --fallbacks          # also list each role's quota fallback chain (MODEL-6)
-  python3 .routing/resolve_models.py --role implementer --exhausted codex
-                                                          # codex is out of quota: which settings now?
+  python3 .routing/resolve_models.py --role inspector --exhausted agy
+                                                          # agy is out of quota: which settings now?
   python3 .routing/resolve_models.py --role task-verifier --exhausted agy --author claude:claude-opus-5-6
 
 Precedence per field, independently (harness, model, effort):

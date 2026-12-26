@@ -1,6 +1,6 @@
 # Notice
 
-The playbooks in this directory are adapted from the poteto-mode playbooks and principle skills of [pstack](https://github.com/cursor/plugins/tree/main/pstack) (cursor/plugins revision `005d8f6`, plugin version 0.15.48). They were rewritten to be harness-neutral and to fit this routing policy: delegation steps became worker steps (AUTH-3), and parallel candidate runs and subagent fan-out were dropped (ORDER-9). Several sentences remain close to the original wording. Each file names its source playbook in `adapted_from`. This project does not install or invoke pstack.
+The playbooks in this directory are adapted from the poteto-mode playbooks and principle skills of [pstack](https://github.com/cursor/plugins/tree/main/pstack) (cursor/plugins revision `005d8f6`, plugin version 0.15.48). They were rewritten to be harness-neutral and to fit this routing policy: delegation steps became worker steps (AUTH-3), and parallel candidate runs and subagent fan-out were dropped (ORDER-9). Several sentences remain close to the original wording. Each file names its source playbook in `adapted_from`. The `code_quality` section, the advisor triggers and the consultation output contract in `jev_task_routing.json`, and section 13 of `ROUTING_POLICY.md`, are adapted from the same source. This project does not install or invoke pstack.
 
 pstack is licensed as follows:
 
