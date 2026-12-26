@@ -1,6 +1,6 @@
 {
   "$schema": "./jev_task_routing.schema.json",
-  "version": "2.5.9-draft",
+  "version": "2.5.10-draft",
   "policy_doc": "ROUTING_POLICY.md",
   "purpose": "Route development work through the smallest adequate workflow using Jev for semantic classification, the current host coordinator for all task authority, and bounded worker assignments for execution.",
   "nature": "policy configuration; not a runtime enforcement implementation (see ENF-* in policy_doc)",
@@ -36,7 +36,8 @@
       "2.5.3: document precedence (AUTH-7), host never writes product code (AUTH-1), delegation.liveness with heartbeat/exit-without-report handling (ORDER-8), independence wording 'different model preferred, not sufficient' (ROLE-7), minimal-worker rule scoped to implementation workers (WF-2)",
       "2.5.7: playbook steps, report evidence and notes move to playbooks/<id>.md (Markdown + frontmatter), installed to .routing/playbooks/; playbooks.catalog keeps only id -> path; task_record gains playbook_sha256; modifiers gain five checks from the former per-type notes; no stage, role, workflow, threshold or Jev question changed",
       "2.5.9: work location (ORDER-11) and Herdr pane grouping (ORDER-12): delegation.work_location and delegation.herdr_layout; work_order.workspace becomes an object and gains herdr_tab_id; task_record gains group_id and herdr_tab_id; enums.work_location; no stage, role, workflow, threshold, model setting or Jev question changed",
-      "2.5.8: quota fallback (MODEL-6): models.json gains fallback chains per role and adapters.*.quota_scope; model_routing.fallback states signals, skip rules, relaunch and records; task_record gains quota_exhaustions and model_fallbacks; no stage, role, workflow, threshold or Jev question changed"
+      "2.5.8: quota fallback (MODEL-6): models.json gains fallback chains per role and adapters.*.quota_scope; model_routing.fallback states signals, skip rules, relaunch and records; task_record gains quota_exhaustions and model_fallbacks; no stage, role, workflow, threshold or Jev question changed",
+      "2.5.10: decision.evaluation fixes how decision.rules combine (a high set by CLS-2/2b is never overwritten, CLS-2c applied last, status priority); shadow mode replaced by route confirmation (ORDER-13): delegation.route_confirmation, task_record.route_confirmation, confirm_status.py; thresholds and Jev questions unchanged"
     ]
   },
   "precedence": {
@@ -495,6 +496,38 @@
         "ORDER-12"
       ]
     },
+    "route_confirmation": {
+      "applies_to_modes": [
+        "delivery",
+        "emergency"
+      ],
+      "before": "the first planning or implementation order after routing",
+      "status_command": "python3 .routing/confirm_status.py --risk <risk>",
+      "line": "<task_id> · <task_type> · <risk> · <roles> · <testing_mode> · <deciding reason>",
+      "correctable_fields": [
+        "task_type",
+        "mode",
+        "risk",
+        "testing_mode"
+      ],
+      "always_confirm_risk": [
+        "minor"
+      ],
+      "auto_after_clean": 20,
+      "clean_count": "consecutive user-confirmed routes without a correction, final risk not in always_confirm_risk, same classifier",
+      "restart_on": [
+        "any correction, also one made after dispatch",
+        "a change of router model, Jev questions, thresholds or decision rules (classifier)"
+      ],
+      "no_answer": "not approval; wait",
+      "not_confirmed": "evidence and consultation orders (read-only)",
+      "record": "task_record.route_confirmation {proposed, final, decided_by, confirmed_at, classifier, note}",
+      "rule_refs": [
+        "ORDER-13",
+        "VAL-1",
+        "AUTH-4"
+      ]
+    },
     "rule_refs": [
       "AUTH-2",
       "AUTH-3",
@@ -503,6 +536,7 @@
       "ORDER-9",
       "ORDER-11",
       "ORDER-12",
+      "ORDER-13",
       "Q-1"
     ]
   },
@@ -773,7 +807,7 @@
     }
   },
   "decision": {
-    "threshold_status": "uncalibrated_illustrative; calibrate in shadow mode before automatic execution (VAL-1)",
+    "threshold_status": "uncalibrated_illustrative; calibrate from confirmed routes (VAL-1, ORDER-13)",
     "thresholds": {
       "choice_min_probability": 0.8,
       "choice_min_confidence": 0.7,
@@ -888,6 +922,17 @@
       "true_risk_flag": "imposes_risk_floor",
       "false_risk_flag": "cannot_cancel_positive_model_signal"
     },
+    "evaluation": {
+      "risk": "CLS-2, CLS-2b, CLS-3, CLS-3b, CLS-2c in this order; CLS-3 runs only when neither CLS-2 nor CLS-2b fired, so a high risk is never overwritten; CLS-2c is last and only raises",
+      "status": "evaluate every status rule; when several fire, the first status in status_priority wins",
+      "status_priority": [
+        "BLOCKED",
+        "NOT_APPLICABLE",
+        "NEEDS_DECOMPOSITION",
+        "NEEDS_CONTEXT",
+        "READY_FOR_PREFLIGHT"
+      ]
+    },
     "rules": [
       {
         "id": "CLS-1",
@@ -905,19 +950,19 @@
         "then": "risk=high (provisional_risk=true); request targeted context"
       },
       {
-        "id": "CLS-2c",
-        "when": "request.inherited_risk_floor set",
-        "then": "risk=max(risk, inherited_risk_floor)"
-      },
-      {
         "id": "CLS-3",
-        "when": "all(risk_noul <= risk_clear_max) AND minor_eligible >= minor_min_probability AND minor_scope_verified==true",
-        "then": "risk=minor else risk=standard"
+        "when": "neither CLS-2 nor CLS-2b fired",
+        "then": "risk=minor if all(risk_noul <= risk_clear_max) AND minor_eligible >= minor_min_probability AND minor_scope_verified==true, else risk=standard"
       },
       {
         "id": "CLS-3b",
         "when": "risk==minor AND any(changes_user_flow, touches_external_api, needs_design, needs_special_test) >= include_optional_signal_min",
         "then": "risk=standard"
+      },
+      {
+        "id": "CLS-2c",
+        "when": "request.inherited_risk_floor set",
+        "then": "risk=max(risk, inherited_risk_floor)"
       },
       {
         "id": "CLS-4",
@@ -956,7 +1001,7 @@
       },
       {
         "id": "CLS-10",
-        "when": "no rule above fired",
+        "when": "no rule above set a status",
         "then": "status=READY_FOR_PREFLIGHT; select workflow by (mode, risk); roles remain candidates until ordered (AUTH-2)"
       }
     ],
@@ -1059,7 +1104,7 @@
         "trigger_false_positive (state why the condition does not actually hold)",
         "tool_unavailable_in_worker_session (BLOCKED for that role, not silently skipped)"
       ],
-      "violation": "a triggered order with no issued order and no skip record is a policy violation surfaced by verify_routing/shadow report"
+      "violation": "a triggered order with no issued order and no skip record is a policy violation surfaced by verify_routing"
     },
     "order_defaults": {
       "at_stage": null,
@@ -1215,7 +1260,7 @@
         "trigger_false_positive (state why the condition does not actually hold)",
         "tool_unavailable_in_worker_session (BLOCKED for that role, not silently skipped)"
       ],
-      "violation": "a triggered consultation with no issued order and no skip record is a policy violation surfaced by verify_routing/shadow report"
+      "violation": "a triggered consultation with no issued order and no skip record is a policy violation surfaced by verify_routing"
     },
     "order_defaults": {
       "at_stage": "the stage at which the trigger fired; null only before routing (ORDER-3)",
@@ -2323,7 +2368,7 @@
       "task_id": null,
       "revision": null,
       "state_digest": null,
-      "policy_version": "2.5.9-draft",
+      "policy_version": "2.5.10-draft",
       "router_requested_model": null,
       "router_actual_model": null,
       "status": null,
@@ -2385,7 +2430,8 @@
       "quota_exhaustions": [],
       "model_fallbacks": [],
       "group_id": null,
-      "herdr_tab_id": null
+      "herdr_tab_id": null,
+      "route_confirmation": null
     },
     "worker_report": {
       "task_id": null,
@@ -2424,7 +2470,7 @@
     }
   },
   "validation": {
-    "deployment_status": "not_live_benchmarked; shadow mode required before automatic execution",
+    "deployment_status": "not_live_benchmarked; routes are confirmed by the user (ORDER-13); unattended runs need the ENF list first",
     "priority_metrics": [
       "missed high-risk work",
       "incorrectly granted minor routes",
@@ -2439,7 +2485,7 @@
       "duplicate executions and valid evidence reuse versus unjustified reuse or missed required checks",
       "known-baseline failure noise and regressions escaping the selected verification plan"
     ],
-    "change_control": "reevaluate labeled holdout tasks when questions, thresholds, taxonomy, normalization or router model change; tune on dev, report on holdout",
+    "change_control": "reevaluate labeled holdout tasks when questions, thresholds, taxonomy, normalization or router model change, by replaying recorded confirmed routes without dispatching; tune on dev, report on holdout",
     "rule_refs": [
       "VAL-1",
       "VAL-2"

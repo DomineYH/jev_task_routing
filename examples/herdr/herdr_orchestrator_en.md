@@ -52,6 +52,7 @@ herdr pane split <a pane in that tab> --direction right --cwd <work location> --
 - Work location and branch follow §1-1. Every writer gets its own worktree, even a single one (ORDER-11, SAFE-4).
 
 ## 3. Handing over instructions
+- The message that starts a worker begins with its `order_id` and `role_id`. Worker harnesses load CLAUDE.md/AGENTS.md on their own, and these two values are what sends them past the host block (ENF-7).
 - What goes to a pane is a single work order: the required fields of `templates.work_order` (objective, acceptance criteria, input refs and version, read/write scope, allowed actions, constraints and local discretion, stop conditions, deliverable, report route), the relevant verification-plan entries and shared constraints only (ORDER-2). Never send the full policy, this document or the host prompt (ENF-7).
 - Evidence roles (inspector/researcher) use `evidence_orders.order_defaults`: read-only on the target repository, a single write path `.routing/evidence/<order_id>.json` (ORDER-7).
 - Advisor uses `consultation_orders.order_defaults`: one `decision_question`, the trigger ID(s) that fired (ADV-n), the options under consideration and evidence refs; its only write is the report path (ORDER-10). Launch it in a session other than the plan's author, on a different model when possible (ROLE-8).

@@ -19,7 +19,7 @@ HARNESS=""
 PING=0
 AUTH_CHECK=1
 DEST=".routing"
-POLICY_FILES=(jev_task_routing.json jev_task_routing.schema.json models.json models.schema.json resolve_models.py migrate_models.py ROUTING_POLICY.md verify_routing.py AGENTS_ROUTING.md repo_checks.example.json repo_checks.schema.json hooks/jev_order9_guard.py hooks/hooks.example.json)
+POLICY_FILES=(jev_task_routing.json jev_task_routing.schema.json models.json models.schema.json resolve_models.py migrate_models.py confirm_status.py ROUTING_POLICY.md verify_routing.py AGENTS_ROUTING.md repo_checks.example.json repo_checks.schema.json hooks/jev_order9_guard.py hooks/hooks.example.json)
 HOOK_SCOPE="user"
 HOOK_SCOPE_SET=0
 UNINSTALL_HOOKS=0
@@ -165,13 +165,13 @@ printf '%s    source revision: %s%s\n' "$c_dim" "$SRC_COMMIT" "$c_off"
 # ---------------------------------------------------------------- 3. install
 info "3/6 Installing into $DEST/"
 mkdir -p "$DEST/tasks"
-for f in jev_task_routing.json jev_task_routing.schema.json models.schema.json resolve_models.py migrate_models.py ROUTING_POLICY.md verify_routing.py repo_checks.example.json repo_checks.schema.json; do
+for f in jev_task_routing.json jev_task_routing.schema.json models.schema.json resolve_models.py migrate_models.py confirm_status.py ROUTING_POLICY.md verify_routing.py repo_checks.example.json repo_checks.schema.json; do
   if [[ -f "$DEST/$f" ]] && ! cmp -s "$SRC/$f" "$DEST/$f"; then
     cp "$DEST/$f" "$DEST/$f.bak"; warn "updated $DEST/$f (previous copy saved as $f.bak)"
   fi
   cp "$SRC/$f" "$DEST/$f"
 done
-chmod +x "$DEST/verify_routing.py" "$DEST/resolve_models.py"
+chmod +x "$DEST/verify_routing.py" "$DEST/resolve_models.py" "$DEST/confirm_status.py"
 # playbooks are policy files: the source repository is their only origin (QUAL-1)
 # (sources before v2.5.7 keep playbooks inside the config and have no files to install)
 [[ ${#PLAYBOOK_FILES[@]} -gt 0 ]] && mkdir -p "$DEST/playbooks"
@@ -240,7 +240,7 @@ cat = json.load(open(dest / "jev_task_routing.json", encoding="utf-8")).get("pla
 pbs = {pid: hashlib.sha256((dest / e["path"]).read_bytes()).hexdigest() for pid, e in cat.items() if isinstance(e, dict) and e.get("path") and (dest / e["path"]).is_file()}
 json.dump({"policy_version": sys.argv[2], "source": sys.argv[3], "source_revision": sys.argv[4],
            "installed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-           "shadow_mode": True, "hook_scope": sys.argv[5], "playbooks_sha256": pbs}, open(sys.argv[1], "w"), indent=2)
+           "hook_scope": sys.argv[5], "playbooks_sha256": pbs}, open(sys.argv[1], "w"), indent=2)
 PY
 }
 write_installed "pending"
@@ -288,6 +288,11 @@ p.write_text(text, encoding="utf-8")
 print(f"    {action} {target}")
 PY
 }
+for t in "${TARGETS[@]}"; do
+  if [[ -f "$t" ]] && grep -q 'SHADOW MODE: ON' "$t"; then
+    warn "$t: shadow mode (route and record only) is replaced by route confirmation — the host now launches workers after you approve the route (ORDER-13)"
+  fi
+done
 for t in "${TARGETS[@]}"; do install_block "$t" "$SRC/AGENTS_ROUTING.md"; done
 printf '%s    harness: %s%s\n' "$c_dim" "$HARNESS" "$c_off"
 
@@ -406,7 +411,7 @@ Next steps:
   1. Edit $DEST/repo_checks.json to match your CI, and $DEST/models.json for role models
      (check: python3 $DEST/resolve_models.py).
   2. export TYPESAFE_API_KEY=...   then: python3 $DEST/verify_routing.py --ping
-  3. Run in SHADOW MODE for 30–50 real tasks before enabling dispatch (see README).
+  3. Start with a real task: the host shows you the route and waits for your OK before it launches workers (ORDER-13, see README).
   4. git add $DEST ${TARGETS[*]} .gitignore && git commit -m "chore: install jev_task_routing v$POLICY_VERSION"
 EOF
 else

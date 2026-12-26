@@ -231,7 +231,7 @@ for k in dp["trusted_flags"]:
     trusted_flags[k] = O(type="boolean|null", effect=eff, note=note)
 
 decision = O(
-    threshold_status="uncalibrated_illustrative; calibrate in shadow mode before automatic execution (VAL-1)",
+    threshold_status="uncalibrated_illustrative; calibrate from confirmed routes (VAL-1, ORDER-13)",
     thresholds=copy.deepcopy(dp["thresholds"]),
     risk_values=dp["risk_values"],
     modes=dp["modes"],
@@ -243,13 +243,19 @@ decision = O(
         true_risk_flag="imposes_risk_floor",
         false_risk_flag="cannot_cancel_positive_model_signal",
     ),
+    # NEW in 2.5.10: how the rules combine (CLS-3 used to overwrite a high set by CLS-2)
+    evaluation=O(
+        risk="CLS-2, CLS-2b, CLS-3, CLS-3b, CLS-2c in this order; CLS-3 runs only when neither CLS-2 nor CLS-2b fired, so a high risk is never overwritten; CLS-2c is last and only raises",
+        status="evaluate every status rule; when several fire, the first status in status_priority wins",
+        status_priority=["BLOCKED", "NOT_APPLICABLE", "NEEDS_DECOMPOSITION", "NEEDS_CONTEXT", "READY_FOR_PREFLIGHT"],
+    ),
     rules=[
         O(id="CLS-1", when="response invalid (missing field, unknown choice, nonfinite/out-of-range, bad distribution, choice!=argmax)", then="status=BLOCKED"),
         O(id="CLS-2", when="any(trusted_risk_flag==true) OR max(risk_noul) >= risk_high_min", then="risk=high"),
         O(id="CLS-2b", when="NOT CLS-2 AND max(risk_noul) > risk_clear_max", then="risk=high (provisional_risk=true); request targeted context"),
-        O(id="CLS-2c", when="request.inherited_risk_floor set", then="risk=max(risk, inherited_risk_floor)"),
-        O(id="CLS-3", when="all(risk_noul <= risk_clear_max) AND minor_eligible >= minor_min_probability AND minor_scope_verified==true", then="risk=minor else risk=standard"),
+        O(id="CLS-3", when="neither CLS-2 nor CLS-2b fired", then="risk=minor if all(risk_noul <= risk_clear_max) AND minor_eligible >= minor_min_probability AND minor_scope_verified==true, else risk=standard"),
         O(id="CLS-3b", when="risk==minor AND any(changes_user_flow, touches_external_api, needs_design, needs_special_test) >= include_optional_signal_min", then="risk=standard"),
+        O(id="CLS-2c", when="request.inherited_risk_floor set", then="risk=max(risk, inherited_risk_floor)"),
         O(id="CLS-4", when="any required choice: probability < choice_min_probability OR confidence < choice_min_confidence", then="status=NEEDS_CONTEXT (no cross-question compensation)"),
         O(id="CLS-5", when="task_type==other OR work_mode==other (confident)", then="status=NOT_APPLICABLE; no workers"),
         O(id="CLS-6", when="work_mode==emergency AND active_incident_related_to_task!=true", then="status=NEEDS_CONTEXT; read-only incident triage only"),
@@ -257,7 +263,7 @@ decision = O(
         O(id="CLS-7b", when="task_type==analysis AND work_mode==delivery", then="status=NEEDS_CONTEXT; ask whether a production change is requested (-> delivery with a concrete task_type) or not (-> exploration); never start delivery work on an analysis task"),
         O(id="CLS-8", when="task_type==mixed (confident)", then="status=NEEDS_DECOMPOSITION; children inherit parent risk floor"),
         O(id="CLS-9", when="testing_mode==needs_context OR tdd guard fails (VER-3)", then="status=NEEDS_CONTEXT"),
-        O(id="CLS-10", when="no rule above fired", then="status=READY_FOR_PREFLIGHT; select workflow by (mode, risk); roles remain candidates until ordered (AUTH-2)"),
+        O(id="CLS-10", when="no rule above set a status", then="status=READY_FOR_PREFLIGHT; select workflow by (mode, risk); roles remain candidates until ordered (AUTH-2)"),
     ],
     budgets=O(
         max_semantic_calls_per_task_revision=5,
@@ -312,7 +318,7 @@ evidence_orders = O(
             "trigger_false_positive (state why the condition does not actually hold)",
             "tool_unavailable_in_worker_session (BLOCKED for that role, not silently skipped)",
         ],
-        violation="a triggered order with no issued order and no skip record is a policy violation surfaced by verify_routing/shadow report",
+        violation="a triggered order with no issued order and no skip record is a policy violation surfaced by verify_routing",
     ),
     order_defaults=O(
         at_stage=None,
@@ -379,7 +385,7 @@ consultation_orders = O(
             "trigger_false_positive (state why the condition does not actually hold)",
             "tool_unavailable_in_worker_session (BLOCKED for that role, not silently skipped)",
         ],
-        violation="a triggered consultation with no issued order and no skip record is a policy violation surfaced by verify_routing/shadow report",
+        violation="a triggered consultation with no issued order and no skip record is a policy violation surfaced by verify_routing",
     ),
     order_defaults=O(
         at_stage="the stage at which the trigger fired; null only before routing (ORDER-3)",
@@ -657,7 +663,7 @@ enums = O(
 # --------------------------------------------------------------------------
 # Templates (verbatim) + new request template.
 # --------------------------------------------------------------------------
-VERSION = "2.5.9-draft"
+VERSION = "2.5.10-draft"
 task_record = copy.deepcopy(src["task_record_template"])
 task_record["policy_version"] = VERSION
 task_record["inherited_risk_floor"] = None  # NEW in 2.5.0: previously referenced but had no slot
@@ -670,6 +676,7 @@ task_record["quota_exhaustions"] = []  # NEW in 2.5.8 (MODEL-6)
 task_record["model_fallbacks"] = []  # NEW in 2.5.8 (MODEL-6)
 task_record["group_id"] = None  # NEW in 2.5.9 (ORDER-12): task_id unless the user groups tasks
 task_record["herdr_tab_id"] = None  # NEW in 2.5.9 (ORDER-12)
+task_record["route_confirmation"] = None  # NEW in 2.5.10 (ORDER-13)
 
 evidence_packet = copy.deepcopy(src["evidence_preparation"]["template"])
 evidence_packet["external_contracts"] = O(status="not_applicable", refs=[])  # NEW in 2.5.1: researcher trigger RES-1
@@ -767,6 +774,7 @@ cfg["provenance"] = O(
         "2.5.7: playbook steps, report evidence and notes move to playbooks/<id>.md (Markdown + frontmatter), installed to .routing/playbooks/; playbooks.catalog keeps only id -> path; task_record gains playbook_sha256; modifiers gain five checks from the former per-type notes; no stage, role, workflow, threshold or Jev question changed",
         "2.5.9: work location (ORDER-11) and Herdr pane grouping (ORDER-12): delegation.work_location and delegation.herdr_layout; work_order.workspace becomes an object and gains herdr_tab_id; task_record gains group_id and herdr_tab_id; enums.work_location; no stage, role, workflow, threshold, model setting or Jev question changed",
         "2.5.8: quota fallback (MODEL-6): models.json gains fallback chains per role and adapters.*.quota_scope; model_routing.fallback states signals, skip rules, relaunch and records; task_record gains quota_exhaustions and model_fallbacks; no stage, role, workflow, threshold or Jev question changed",
+        "2.5.10: decision.evaluation fixes how decision.rules combine (a high set by CLS-2/2b is never overwritten, CLS-2c applied last, status priority); shadow mode replaced by route confirmation (ORDER-13): delegation.route_confirmation, task_record.route_confirmation, confirm_status.py; thresholds and Jev questions unchanged",
     ],
 )
 cfg["precedence"] = O(
@@ -917,7 +925,23 @@ cfg["delegation"] = O(
         host_actions_forbidden_while_waiting=["product code edits", "a second writer on the same mutable resources", "accepting the task"],
         minimal_implementation_workers="one implementer per independently movable piece; never fewer reviewers than the workflow requires (WF-2, WF-3)",
     ),
-    rule_refs=["AUTH-2", "AUTH-3", "ORDER-1", "ORDER-8", "ORDER-9", "ORDER-11", "ORDER-12", "Q-1"],
+    # NEW in 2.5.10: the user confirms a route before workers start (ORDER-13); replaces shadow mode
+    route_confirmation=O(
+        applies_to_modes=["delivery", "emergency"],
+        before="the first planning or implementation order after routing",
+        status_command="python3 .routing/confirm_status.py --risk <risk>",
+        line="<task_id> · <task_type> · <risk> · <roles> · <testing_mode> · <deciding reason>",
+        correctable_fields=["task_type", "mode", "risk", "testing_mode"],
+        always_confirm_risk=["minor"],
+        auto_after_clean=20,
+        clean_count="consecutive user-confirmed routes without a correction, final risk not in always_confirm_risk, same classifier",
+        restart_on=["any correction, also one made after dispatch", "a change of router model, Jev questions, thresholds or decision rules (classifier)"],
+        no_answer="not approval; wait",
+        not_confirmed="evidence and consultation orders (read-only)",
+        record="task_record.route_confirmation {proposed, final, decided_by, confirmed_at, classifier, note}",
+        rule_refs=["ORDER-13", "VAL-1", "AUTH-4"],
+    ),
+    rule_refs=["AUTH-2", "AUTH-3", "ORDER-1", "ORDER-8", "ORDER-9", "ORDER-11", "ORDER-12", "ORDER-13", "Q-1"],
 )
 cfg["work_order"] = O(
     required_fields=["task_id", "order_id", "order_revision", "role_id", "purpose", "objective", "acceptance_criteria", "input_refs", "input_version", "read_scope", "write_scope", "allowed_actions", "stop_conditions", "deliverable", "report_to", "launch_channel"],
@@ -948,9 +972,9 @@ cfg["verification"] = verification
 cfg["enums"] = enums
 cfg["templates"] = templates
 cfg["validation"] = O(
-    deployment_status="not_live_benchmarked; shadow mode required before automatic execution",
+    deployment_status="not_live_benchmarked; routes are confirmed by the user (ORDER-13); unattended runs need the ENF list first",
     priority_metrics=src["validation_policy"]["priority_metrics"],
-    change_control="reevaluate labeled holdout tasks when questions, thresholds, taxonomy, normalization or router model change; tune on dev, report on holdout",
+    change_control="reevaluate labeled holdout tasks when questions, thresholds, taxonomy, normalization or router model change, by replaying recorded confirmed routes without dispatching; tune on dev, report on holdout",
     rule_refs=["VAL-1", "VAL-2"],
 )
 cfg["sources"] = O(

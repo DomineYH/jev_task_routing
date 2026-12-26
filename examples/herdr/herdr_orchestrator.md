@@ -52,6 +52,7 @@ herdr pane split <같은 tab의 pane> --direction right --cwd <작업 위치> --
 - 작업 위치와 브랜치는 §1-1을 따른다. 쓰는 워커는 하나여도 자기 worktree를 받는다(ORDER-11, SAFE-4).
 
 ## 3. 지시 전달
+- 워커를 시작하는 메시지는 `order_id`와 `role_id`로 시작한다. 워커 하네스도 CLAUDE.md/AGENTS.md를 스스로 읽으므로, 이 두 값이 있어야 호스트용 지시 블록을 건너뛴다(ENF-7).
 - pane에 보내는 것은 작업 지시서 하나다: `templates.work_order`의 필수 필드(목표, 수용 기준, 입력 참조와 버전, 읽기/쓰기 범위, 허용 행동, 제약과 재량, 중단 조건, 산출물, 보고 경로)와 관련 verification_plan 항목, 공유 제약만 보낸다(ORDER-2). 정책 전문·이 문서·호스트 프롬프트는 보내지 않는다(ENF-7).
 - 조사 역할(inspector/researcher)은 `evidence_orders.order_defaults`를 쓴다: 대상 저장소는 읽기 전용, 쓰기는 `.routing/evidence/<order_id>.json` 하나(ORDER-7).
 - 자문(advisor)은 `consultation_orders.order_defaults`를 쓴다: `decision_question` 하나와 발동한 트리거 ID(ADV-n), 검토 중인 선택지, 근거 참조를 적고, 쓰기는 보고서 경로 하나뿐이다(ORDER-10). 계획 작성자와 다른 세션에서 띄우고, 가능하면 다른 모델을 쓴다(ROLE-8).
