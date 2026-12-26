@@ -85,7 +85,7 @@ python3 .routing/verify_routing.py --ping     # + Jev 엔드포인트 스모크 
 | cross references | 워크플로→스테이지·역할 참조, Jev 14문항, JSON이 참조한 규칙 ID가 정책 문서에 정의됨, trusted flag마다 소비 규칙 존재, inspector/researcher·advisor 트리거 비어 있지 않음, playbook 선택 대상과 QUAL 규칙 참조 유효, playbook 파일 형식(frontmatter·id·단계 수와 길이·규칙 ID), Jev 예산 | FAIL |
 | agent instructions | CLAUDE.md 또는 AGENTS.md에 라우팅 블록 존재 | FAIL |
 | ORDER-9 guard hook | Claude Code 프로젝트면 user/project/local 중 한 곳에 훅 등록 여부, `hooks.json` mode 유효성 | WARN/FAIL |
-| task records | 기록된 과제마다 발동한 inspector/researcher 트리거(EVID-7)와 advisor 트리거(ROLE-9)에 지시서 또는 skip 기록이 있는지. `.routing/evidence/`의 검토 보고서에 증명 없는 차단 지적이 있는지(QUAL-9). advisor 사용 현황 한 줄 요약. v2.5.10 이후 기록은 확인 없이 발행된 지시서, 호스트가 확인 없이 보낸 minor, 확인값과 다른 기록(ORDER-13)도 검사하고 확인·수정 횟수를 출력. | FAIL/WARN |
+| task records | 기록된 과제마다 발동한 inspector/researcher 트리거(EVID-7)와 advisor 트리거(ROLE-9)에 지시서 또는 skip 기록이 있는지. `.routing/evidence/`의 검토 보고서에 증명 없는 차단 지적이 있는지(QUAL-9). advisor 사용 현황 한 줄 요약. v2.5.10 이후 기록은 확인 없이 발행된 지시서, 호스트가 확인 없이 보낸 minor, 확인값과 다른 기록(ORDER-13)도 검사하고 확인·수정 횟수를 출력. v2.5.11 이후 기록은 병합 준비 이상인데 독립 검토가 없는 standard·high·emergency 과제(ROLE-3, ROLE-7)도 검사 | FAIL/WARN |
 | install record | INSTALLED.json 버전 = 설정 버전 | WARN |
 | environment | `TYPESAFE_API_KEY` 설정 여부 | WARN |
 | ping (옵션) | 엔드포인트 도달·인증 확인, `response.model`이 고정 버전과 같은지 | FAIL/WARN |
@@ -247,7 +247,7 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
 8. **advisor 트리거 평가** — `consultation_orders.advisor_triggers`(ADV-1..5)를 계획 직후·검토 판정 직후·수리 지시서 발행 전에 대조. 참이면 `decision_question`을 적은 자문 지시서를 발행하거나 skip 사유를 기록(ROLE-9). 값싼 검사로 가를 수 있으면 실행해서 가르는 쪽이 우선
 9. **작업 지시서 발행** — 역할별, 스키마 검증 통과한 것만 (ORDER-1). 구현 지시서에는 playbook 단계와 `design_note`가 들어감. `workspace`에 작업 위치·브랜치(ORDER-11), `herdr_tab_id`에 그룹 tab(ORDER-12)을 적음. **첫 planner/implementer 지시서 전에** `confirm_status.py`를 돌려 CONFIRM이면 경로를 보여 주고 승인을 기다림(ORDER-13)
 10. **보고서 검사** — 구현자는 `templates.worker_report`, 검토자는 `templates.review_report`로 보고. 증거 없는 주장과 증명 없는 차단 지적은 받아들이지 않음(QUAL-9, QUAL-10)
-11. **completion_gate** — 증거 대조 후 호스트만 수락 (AUTH-5).
+11. **completion_gate** — 증거 대조 후 호스트만 수락 (AUTH-5). 병합하거나 병합 준비를 보고하기 전에 `rollout_status`를 `ready_to_merge`로 적고 `verify_routing.py --quiet`를 돌려, 독립 검토가 빠진 과제를 걸러 냄(ROLE-3)
 
 task_record는 `.routing/tasks/<task_id>.json`에 저장합니다(`templates.task_record`).
 
@@ -409,5 +409,7 @@ bash /tmp/jtr/init_routing.sh --source /tmp/jtr
 | `[FAIL] ... opened in several Herdr tabs` | 같은 과제·그룹의 pane이 여러 tab에 열림(ORDER-12). 그룹 tab 안에서 `herdr pane split`으로 열고, `herdr worktree create`는 쓰지 않음 |
 | `[FAIL] missing: .routing/herdr_orchestrator.md` | Herdr 운용 문서가 자동 설치되기 전 버전으로 설치함. `init_routing.sh`를 다시 실행 |
 | `[FAIL] ... issued without a route_confirmation record` | 호스트가 경로 확인을 건너뜀(ORDER-13). 확인받은 값을 `route_confirmation`에 적고, 지시 블록이 v2.5.10 이상인지 확인 |
+| `[FAIL] ... no task-verifier order with purpose independent_review was issued` | 독립 검토 없이 병합 단계로 넘어간 과제(ROLE-3). 변경을 쓰지 않은 pane에서 검토 지시서를 발행하고, 결과를 반영한 뒤 병합 |
+| `[FAIL] ... review needs its own session` | 검토 지시서의 `pane_id`가 비었거나, 변경을 쓴 pane과 같음(ROLE-7). 새 pane에서 다시 검토하거나, 기록이 빠졌으면 실제 `pane_id`를 채움 |
 | 20건을 채웠는데 계속 CONFIRM | `confirm_status.py`로 횟수 확인. 수정이 있었거나, Jev 모델·문항·임계값이 바뀌어 `classifier`가 달라졌거나, minor 과제임(항상 확인) |
 | 잘못된 하네스에 블록이 들어감 | 해당 파일에서 마커 블록을 지우고 `--harness`로 재실행 |

@@ -2,14 +2,15 @@
 
 `ROUTING_POLICY.md`의 부록 A·B, `README.md`의 버전 설명과 버전별 업데이트 안내, `jev_task_routing.json`의 `provenance`·`sources`에 나뉘어 있던 이력을 v2.5.11에서 이 파일로 모았습니다. 버전마다 앞의 한국어는 요약이고 뒤의 영어는 상세입니다. 프로젝트에는 설치되지 않습니다.
 
-## v2.5.11-draft (2026-12-26) — 이력·사본 정리
+## v2.5.11-draft (2026-12-26) — 이력·사본 정리, 독립 검토 검사
 
+- **독립 검토 검사 (ROLE-3, ROLE-7).** `verify_routing.py`가 `rollout_status`가 `ready_to_merge` 이상인 standard·high·emergency 기록에서 task-verifier의 검토 지시서가 없거나, 검토한 pane이 변경을 쓴 pane과 같으면 FAIL을 냅니다. PASS 보고서를 찾지 못하면 WARN입니다. 지시 블록은 병합 전에 검증기를 돌리라고 적고, Herdr 문서는 독립 검토가 필수인 과제를 밝힙니다.
 - **이력은 이 파일에만.** 정책 부록 A·B, JSON의 `provenance`·`sources`와 필드 안의 버전 메모, README의 버전 절을 뺐습니다.
 - **사본 삭제.** `build_config.py`(입력인 v2.4.0 원본이 저장소에 없음), `examples/herdr/herdr_orchestrator_en.md`, `hooks/settings.fragment.json`. 셋 다 설치 스크립트가 설치하지 않던 파일입니다. README의 모델 값과 규칙 표는 `models.json`과 정책 링크로 바꿨습니다.
 - **낡은 설명 수정.** advisor와 planner가 같은 모델이라는 문장, codex가 소진된 implementer 예시, opencode의 `max` 메모, 없는 태그를 쓰는 `--ref v2.5.0`, 훅 판정 표의 `Plan` 타입과 예문(그 문장은 차단됨), researcher의 `target_access`(`none` → `read_only`, ROLE-5의 읽기 전용 지시서와 맞춤).
 - 스테이지·역할·워크플로·임계값·결정 규칙·모델 설정·Jev 문항은 변경 없음. `confirm_status.py`의 분류기 번호가 같아 확인 횟수가 이어집니다.
 
-업데이트: `init_routing.sh`를 다시 실행하면 됩니다.
+업데이트: `init_routing.sh`를 다시 실행하면 됩니다. 새 검사는 v2.5.11 이후에 쓴 기록에만 적용됩니다.
 
 ## v2.5.10-draft (2026-12-26) — route confirmation replaces shadow mode; five defects
 
