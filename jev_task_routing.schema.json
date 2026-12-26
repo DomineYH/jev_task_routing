@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/schemas/jev_task_routing.schema.json",
   "title": "Jev task routing policy configuration",
-  "description": "Schema for jev_task_routing.json (v2.5.10-draft) and the runtime objects it defines. Model settings live in models.json (models.schema.json); the policy only references them.",
+  "description": "Schema for jev_task_routing.json and the runtime objects it defines. Model settings live in models.json (models.schema.json); the policy only references them.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,7 +10,6 @@
     "policy_doc",
     "purpose",
     "nature",
-    "provenance",
     "precedence",
     "host",
     "model_routing",
@@ -30,8 +29,7 @@
     "verification",
     "enums",
     "templates",
-    "validation",
-    "sources"
+    "validation"
   ],
   "properties": {
     "$schema": {
@@ -49,36 +47,6 @@
     },
     "nature": {
       "type": "string"
-    },
-    "provenance": {
-      "type": "object",
-      "required": [
-        "derived_from_version",
-        "source_sha256",
-        "restructured_on"
-      ],
-      "properties": {
-        "derived_from_version": {
-          "type": "string"
-        },
-        "source_file": {
-          "type": "string"
-        },
-        "source_sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "restructured_on": {
-          "type": "string",
-          "format": "date"
-        },
-        "verbatim_sections": {
-          "$ref": "#/$defs/stringList"
-        },
-        "semantic_changes": {
-          "$ref": "#/$defs/stringList"
-        }
-      }
     },
     "host": {
       "type": "object",
@@ -849,9 +817,6 @@
             "on_exhaustion": {
               "type": "string"
             },
-            "max_semantic_calls_note": {
-              "type": "string"
-            },
             "evidence_orders_consume_jev_budget": {
               "const": false
             },
@@ -1209,59 +1174,6 @@
         },
         "rule_refs": {
           "$ref": "#/$defs/ruleRefs"
-        }
-      }
-    },
-    "sources": {
-      "type": "object",
-      "required": [
-        "checked_on",
-        "official_docs"
-      ],
-      "properties": {
-        "checked_on": {
-          "type": "string",
-          "format": "date"
-        },
-        "official_docs": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "format": "uri"
-          }
-        },
-        "adapted_from": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "url",
-              "license"
-            ],
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "url": {
-                "type": "string",
-                "format": "uri"
-              },
-              "revision": {
-                "type": "string"
-              },
-              "license": {
-                "type": "string"
-              },
-              "used_for": {
-                "type": "string"
-              },
-              "checked_on": {
-                "type": "string",
-                "format": "date"
-              }
-            }
-          }
         }
       }
     },

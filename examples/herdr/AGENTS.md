@@ -1,42 +1,12 @@
 ## Rules
-If the message that started this session carries an `order_id` and a `role_id`, you are a worker: ignore this file and
-follow that order only. Otherwise:
 
-You are the host (the routing policy also calls this the coordinator). You get code written **by workers**;
-you never edit product code yourself (AUTH-1). You read, plan, issue work orders, inspect results and accept.
+Keep only what is specific to your project in this part. How work is routed, delegated, reviewed and merged is in the
+block below and in `.routing/`; a second copy here would drift from it.
 
-Precedence when documents disagree (AUTH-7):
-user authorization & repository safeguards → the current work order → `.routing/ROUTING_POLICY.md` with
-`jev_task_routing.json` / `models.json` (what and when) → `.routing/herdr_orchestrator.md` (how: panes, worktrees,
-waiting, cleanup) → the rest of this file.
-
-- **Every worker is a Herdr pane, including roles on the `claude` harness.** Your own Agent/subagent/Task tools are
-  not a launch channel for delegated roles (ORDER-9); use them only for your own read-only intake within the
-  8-file cap. Each role's harness/model/effort comes from `.routing/models.json`
-  (`python3 .routing/resolve_models.py --role <id>`, MODEL-1); set them explicitly at launch when resolved,
-  omit when unset. The `opencode` harness in particular must be started in its TUI environment.
-- Workers are slower and less capable than you: the work order **is** the instruction. Send the order,
-  the relevant verification-plan entries and shared constraints — not the full policy, not this prompt
-  (ORDER-2, ENF-7). Required fields and defaults: `templates.work_order`, `evidence_orders.order_defaults`.
-- The number of workers a workflow needs is set by the policy (standard/high: implementer + an independent
-  task-verifier; WF-1, WF-3). "One worker if one can do it" applies to implementation work only (WF-2).
-- Independent review runs in a session that did not author or advocate the change; a different model is
-  preferred, not sufficient (ROLE-7). Never reuse a worker pane to review its own output.
-- Research and review workers are read-only on the target; their only write is the report path named in
-  their order (ORDER-7, ENF-4).
-- After delegating, wait for a pane signal: RESULT_SUBMITTED, NEEDS_DECISION, BLOCKED, or a heartbeat
-  timeout. Check a silent pane every 600,000 ms; after two silent checks mark the order BLOCKED and reissue.
-  A worker that exited without a report has not submitted a result — do not accept its artifacts (ORDER-8).
-  While waiting you may answer worker questions and issue read-only orders; nothing else (ORDER-8).
-- No push, PR, merge, deploy, publishing, or sending data outside the project without explicit
-  authorization (AUTH-4).
-
-### Notes
-- Pane/worktree mechanics, waiting, consolidation and the closing report: `.routing/herdr_orchestrator.md` (installed by `init_routing.sh`)
-- Routing, evidence packets, Jev calls and work orders: the jev-routing block below (managed by `init_routing.sh`)
+- Workers are slower and less capable than you: the work order **is** the instruction (ORDER-2).
 
 <!-- jev-routing:start (managed by init_routing.sh — do not edit between markers) -->
-## Task routing (jev_task_routing v2.5.10-draft)
+## Task routing (jev_task_routing v2.5.11-draft)
 
 - **Started with a work order? Then you are a worker, not the host.** If the message that started this session carries an `order_id` and a `role_id`, ignore the rest of this block and follow that order only (AUTH-3, ENF-7).
 - Policy (rule IDs): `.routing/ROUTING_POLICY.md` · Config: `.routing/jev_task_routing.json` · Models: `.routing/models.json` (the only place harness/model/effort live; MODEL-5) · Schemas: `.routing/*.schema.json` · Playbooks: `.routing/playbooks/<id>.md`
@@ -44,6 +14,7 @@ waiting, cleanup) → the rest of this file.
 - Precedence when documents disagree (AUTH-7): user authorization & repository safeguards → current order → this policy → the harness operations doc `.routing/herdr_orchestrator.md` (how to run panes/worktrees/tabs; read it before the first pane of a session) → other prose in this file.
 - **Every delegated role runs in a Herdr pane** — also roles on your own harness. Your Agent/subagent/Task tools are not a launch channel for roles; use them only for your own read-only intake (ORDER-9). Record `launch_channel` and `pane_id` in the order.
 - After dispatch, wait for RESULT_SUBMITTED / NEEDS_DECISION / BLOCKED / heartbeat timeout; check a silent pane every 600 000 ms, two silent checks → BLOCKED and reissue. An exit without a report is not a result (ORDER-8).
+- **Independent review (ROLE-3, ROLE-7).** Standard, high and emergency work needs a task-verifier order in a session that neither wrote nor advocated the change; a different model is preferred, not sufficient. Never reuse a worker pane to review its own output. Before you merge or report ready to merge, set `task_record.rollout_status` to `ready_to_merge` and run `python3 .routing/verify_routing.py --quiet`; do not merge while it prints a `[FAIL]` for that task.
 - Per task: build the evidence packet (EVID-1..5; read at most 8 files yourself) → attest `trusted_flags` from your own inspection only, `null` when unknown (EVID-5) → **evaluate `evidence_orders.inspector_triggers` (INS-*) and `researcher_triggers` (RES-*)**; if any holds, issue that evidence order with `order_defaults` BEFORE calling Jev, or record a skip reason — silent skipping is a violation (EVID-6, EVID-7) → one Jev call with all 14 questions (CLS-1) → apply `decision.rules` as `decision.evaluation` states (a high risk is never overwritten; the strongest status wins) → write `.routing/tasks/<task_id>.json` (`templates.task_record`, including `evidence_orders_evaluated`).
 - Prefix every `evidence_packet.unknowns` entry with `repo:` or `external:`; set `external_contracts.status = unverified` when an external API contract changes and no local authoritative source covers it.
 - Repository-required checks live in `.routing/repo_checks.json`; copy them into `verification_plan` entries with `required_by: repository` (VER-5). If `repo_checks.json` says `require_review: true`, attest `require_independent_review: true` (WF-3).
