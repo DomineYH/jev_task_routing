@@ -23,6 +23,7 @@ POLICY_FILES=(jev_task_routing.json jev_task_routing.schema.json models.json mod
 HOOK_SCOPE="user"
 HOOK_SCOPE_SET=0
 UNINSTALL_HOOKS=0
+OPS_SRC="examples/herdr/herdr_orchestrator.md"   # Herdr operations doc (AUTH-7), installed as $DEST/herdr_orchestrator.md
 MARK_START="<!-- jev-routing:start"
 MARK_END="<!-- jev-routing:end -->"
 
@@ -186,6 +187,21 @@ for f in "$DEST"/playbooks/*.md; do
   [[ -f "$f" ]] || continue
   [[ -f "$SRC/playbooks/$(basename "$f")" ]] || warn "$f is not in the source and is not used (remove it, or add it to playbooks.catalog upstream)"
 done
+# Herdr operations doc (how to run panes/worktrees/tabs): managed like the policy files, named in the agent block
+OPS_DOC="$DEST/herdr_orchestrator.md"
+if [[ -f "$SRC/$OPS_SRC" ]]; then
+  if [[ -f "$OPS_DOC" ]] && ! cmp -s "$SRC/$OPS_SRC" "$OPS_DOC"; then
+    cp "$OPS_DOC" "$OPS_DOC.bak"; warn "updated $OPS_DOC (previous copy saved as herdr_orchestrator.md.bak)"
+  fi
+  cp "$SRC/$OPS_SRC" "$OPS_DOC"
+  if [[ -f herdr_orchestrator.md ]]; then  # never touch a copy the project keeps itself
+    if cmp -s herdr_orchestrator.md "$OPS_DOC"; then
+      warn "herdr_orchestrator.md in the project root is identical to $OPS_DOC — the agent block uses $OPS_DOC, so the root copy can be deleted"
+    else
+      warn "kept your herdr_orchestrator.md in the project root; the agent block uses $OPS_DOC — move your own additions to CLAUDE.md/AGENTS.md outside the markers and delete the root copy, so the host does not read two versions"
+    fi
+  fi
+fi
 # models.json is user-edited: create once, keep an always-fresh example beside it
 cp "$SRC/models.json" "$DEST/models.example.json"
 if [[ -f "$DEST/models.json" ]]; then
@@ -382,6 +398,7 @@ ${c_grn}Installation complete.${c_off}
   Models   : $DEST/models.json  (edit this to change harness/model/effort per role)
   Hook     : ORDER-9 guard scope=$HOOK_SCOPE  (config: $DEST/hooks.json, log: $DEST/hook_log.jsonl)
   Rules    : $DEST/ROUTING_POLICY.md
+  Herdr    : $DEST/herdr_orchestrator.md  (how to run panes, worktrees and tabs)
   Agents   : ${TARGETS[*]}  (block between jev-routing markers)
   Records  : $DEST/tasks/ and $DEST/evidence/   (git-ignored)
 

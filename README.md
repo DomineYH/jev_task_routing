@@ -42,7 +42,7 @@ bash /tmp/jtr/init_routing.sh
 1. **의존성 확인** — `git`, `python3 ≥ 3.8`
 2. **git 저장소·인증 확인** — 현재 폴더가 git 저장소가 아니면 `git init` 안내 후 종료(exit 2). 원격에 접근할 수 없으면 `gh auth login` / `gh auth setup-git` 또는 credential helper·SSH 설정을 안내 후 종료(exit 3)
 3. **다운로드** — 저장소를 임시 폴더에 얕게 복제
-4. **설치** — `.routing/` 아래에 정책·스키마·`models.json`(**없을 때만** 생성, 있으면 유지하고 `models.example.json`만 갱신) + `playbooks/`(파일별 sha256을 `INSTALLED.json`에 기록) + `verify_routing.py`·`resolve_models.py` + `repo_checks.json`(없을 때만 예시로 생성) + `tasks/`·`evidence/` 생성, `.gitignore`에 `.routing/tasks/*.json`·`.routing/evidence/*.json` 추가, 구버전 `jev_task_routing_v*.json`은 `.bak`으로 이름 변경, `INSTALLED.json`에 버전·원본 커밋 기록. 기존 파일과 내용이 다르면 `.bak`으로 백업 후 교체
+4. **설치** — `.routing/` 아래에 정책·스키마·`models.json`(**없을 때만** 생성, 있으면 유지하고 `models.example.json`만 갱신) + `playbooks/`(파일별 sha256을 `INSTALLED.json`에 기록) + `verify_routing.py`·`resolve_models.py` + `herdr_orchestrator.md`(Herdr 운용 문서, 원본은 `examples/herdr/`) + `repo_checks.json`(없을 때만 예시로 생성) + `tasks/`·`evidence/` 생성, `.gitignore`에 `.routing/tasks/*.json`·`.routing/evidence/*.json` 추가, 구버전 `jev_task_routing_v*.json`은 `.bak`으로 이름 변경, `INSTALLED.json`에 버전·원본 커밋 기록. 기존 파일과 내용이 다르면 `.bak`으로 백업 후 교체
 5. **에이전트 지시 블록 삽입** — 하네스를 감지해 `CLAUDE.md`(Claude Code) 또는 `AGENTS.md`(codex·agy·opencode 등)에 `AGENTS_ROUTING.md` 내용을 추가. 파일이 없으면 생성, 있으면 끝에 추가. 마커(`<!-- jev-routing:start/end -->`) 사이만 관리하므로 **재실행해도 중복되지 않고 갱신**됩니다
 6. **검증** — `verify_routing.py` 실행(아래 참조)
 
@@ -74,7 +74,7 @@ python3 .routing/verify_routing.py --ping     # + Jev 엔드포인트 스모크 
 
 | 단계 | 내용 | 실패 시 |
 |---|---|---|
-| files | 정책 3종·verify·tasks/ 존재, repo_checks.json 존재 | FAIL / WARN |
+| files | 정책 파일·`herdr_orchestrator.md`·verify·tasks/ 존재, repo_checks.json 존재 | FAIL / WARN |
 | schema | 정책이 JSON Schema를 통과 | FAIL |
 | models | `models.json`이 스키마 통과, 정책의 모든 역할이 harness/model/effort를 해석할 수 있음, `active_profile` 존재, 어댑터 허용 effort 위반 없음 (MODEL-1/3/5) | FAIL |
 | repo_checks | `repo_checks.json`이 `repo_checks.schema.json`을 통과, `required_ci`마다 `commands` 존재, 미편집·unknowns 경고 | FAIL/WARN |
@@ -420,7 +420,9 @@ herdr pane split <같은 tab의 pane> --direction right --cwd <작업 위치> --
 `examples/herdr/`에 이 정책과 함께 쓰는 프로젝트 문서의 정리본이 있습니다.
 
 - `AGENTS.md` — 호스트 규칙(코드는 워커가 작성, 문서 우선순위, 워커 수 최소화는 구현 워커에만, 대기·생존 확인, 권한) + 라우팅 블록
-- `herdr_orchestrator.md` (한국어) / `herdr_orchestrator_en.md` (English) — Herdr 운용 메커니즘만(점검, 재사용·분할, 지시 전달, 대기, 보고서 처리, 통합, 정리). 정책과 겹치던 문장은 규칙 ID 포인터로 대체
+- `herdr_orchestrator.md` (한국어) / `herdr_orchestrator_en.md` (English) — Herdr 운용 메커니즘만(점검, 재사용·분할, 지시 전달, 대기, 보고서 처리, 통합, 정리). 정책과 겹치던 문장은 규칙 ID 포인터로 대체. **한국어판은 설치 시 `.routing/herdr_orchestrator.md`로 복사**되고 지시 블록이 그 경로를 가리킴
+
+설치본은 정책 파일처럼 업데이트 때 교체됩니다(바뀌었으면 `.bak` 백업). 프로젝트만의 Herdr 규칙은 이 파일이 아니라 CLAUDE.md/AGENTS.md의 마커 바깥에 적으세요. 프로젝트 루트에 이미 `herdr_orchestrator.md`가 있으면 건드리지 않고 경고만 합니다 — 두 벌이면 호스트가 다른 판을 읽을 수 있으니 고유 내용만 옮기고 루트 사본은 지우는 편이 좋습니다.
 
 문서 간 우선순위(AUTH-7): 사용자 승인·저장소 보호 → 현재 작업 지시서 → 정책 → 하네스 운용 문서 → AGENTS.md의 나머지 산문.
 
@@ -475,10 +477,12 @@ v2.5.5 → v2.5.6: 새 task_record 필드(`playbook_id`, `design_note`, `consult
 | `[FAIL] ... writes product files but has no own worktree and branch` | 쓰기 지시서는 작성자가 하나여도 전용 worktree·브랜치가 필요(ORDER-11). `workspace`에 `location: worktree`, `worktree_path`, `branch`를 채움 |
 | `[FAIL] ... must run in a detached worktree at a fixed commit` / `reviews/tests inside a writer's worktree` | 검토·특수 검사는 고정 커밋의 detached worktree에서(`git worktree add --detach <path> <sha>`) |
 | `[FAIL] ... opened in several Herdr tabs` | 같은 과제·그룹의 pane이 여러 tab에 열림(ORDER-12). 그룹 tab 안에서 `herdr pane split`으로 열고, `herdr worktree create`는 쓰지 않음 |
+| `[FAIL] missing: .routing/herdr_orchestrator.md` | Herdr 운용 문서가 자동 설치되기 전 버전으로 설치함. `init_routing.sh`를 다시 실행 |
 | 잘못된 하네스에 블록이 들어감 | 해당 파일에서 마커 블록을 지우고 `--harness`로 재실행 |
 
 ## 버전
 
+- **2.5.9-draft (+herdr_orchestrator)** — `init_routing.sh`가 Herdr 운용 문서를 `.routing/herdr_orchestrator.md`로 설치하고, 지시 블록이 그 경로와 읽을 시점(세션의 첫 pane 전)을 알려 줌. `verify_routing`이 존재를 검사. 프로젝트 루트의 기존 사본은 건드리지 않고 경고. 정책 규칙·역할·임계값·Jev 문항은 변경 없음.
 - **Opus·Sonnet 5.6 전환 (2026-12-22, 정책 2.5.9-draft 그대로)** — planner claude/claude-opus-5-6·xhigh, implementer claude/claude-opus-5-6·high, 대체 체인의 Opus·Sonnet을 5.6으로(Haiku는 5.5 유지), high_assurance의 task-verifier를 codex/gpt-6.3-astra·medium으로. 나머지 역할은 그대로.
 - **기본 모델 변경 (2026-12-21, 정책 2.5.9-draft 그대로)** — planner claude/claude-fable-5-2·high, implementer claude/claude-opus-5-5·high, task-verifier agy/gemini-4-neon·high, inspector agy/gemini-4-helium·high, researcher agy/gemini-4-neon·medium, tester agy/gemini-4-helium·high, advisor codex/gpt-6.3-astra·high. advisor가 planner와 다른 모델이 되어 ROLE-8 경고 해소. planner·implementer는 대체 체인도 claude뿐이라 claude 소진 시 BLOCKED(검증 경고). 기존 설치의 `models.json` roles는 마이그레이션이 건드리지 않으므로 직접 바꿔야 함.
 - **2.5.9-draft** — 작업 위치(ORDER-11): 읽기 전용 지시서는 호스트 체크아웃, 쓰는 워커는 하나여도 전용 worktree·브랜치(`jev/`, 스트림 `--<stream>`, `proto/`, `hotfix/`), 수리·사용량 소진 재실행은 같은 worktree, 검토·특수 검사는 고정 커밋의 detached worktree, 정리 규칙. Herdr 배치(ORDER-12): 저장소당 workspace 하나, 호스트 전용 tab, 그룹(기본 과제)당 tab 하나, `herdr worktree create` 미사용. `delegation.work_location`·`herdr_layout`, `work_order.workspace`(객체)·`herdr_tab_id`, `task_record.group_id`·`herdr_tab_id`, `verify_routing` 검사 추가. 스테이지·역할·워크플로·임계값·모델 설정·Jev 문항은 변경 없음.

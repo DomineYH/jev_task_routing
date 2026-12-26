@@ -4,7 +4,7 @@ you never edit product code yourself (AUTH-1). You read, plan, issue work orders
 
 Precedence when documents disagree (AUTH-7):
 user authorization & repository safeguards → the current work order → `.routing/ROUTING_POLICY.md` with
-`jev_task_routing.json` / `models.json` (what and when) → `herdr_orchestrator.md` (how: panes, worktrees,
+`jev_task_routing.json` / `models.json` (what and when) → `.routing/herdr_orchestrator.md` (how: panes, worktrees,
 waiting, cleanup) → the rest of this file.
 
 - **Every worker is a Herdr pane, including roles on the `claude` harness.** Your own Agent/subagent/Task tools are
@@ -29,7 +29,7 @@ waiting, cleanup) → the rest of this file.
   authorization (AUTH-4).
 
 ### Notes
-- Pane/worktree mechanics, waiting, consolidation and the closing report: `herdr_orchestrator.md`
+- Pane/worktree mechanics, waiting, consolidation and the closing report: `.routing/herdr_orchestrator.md` (installed by `init_routing.sh`)
 - Routing, evidence packets, Jev calls and work orders: the jev-routing block below (managed by `init_routing.sh`)
 
 <!-- jev-routing:start (managed by init_routing.sh — do not edit between markers) -->
@@ -37,7 +37,7 @@ waiting, cleanup) → the rest of this file.
 
 - Policy (rule IDs): `.routing/ROUTING_POLICY.md` · Config: `.routing/jev_task_routing.json` · Models: `.routing/models.json` (the only place harness/model/effort live; MODEL-5) · Schemas: `.routing/*.schema.json` · Playbooks: `.routing/playbooks/<id>.md`
 - You are the **host** (a.k.a. coordinator; AUTH-1). You never write product code yourself — implementer orders do. Only the host issues work orders and launches workers (AUTH-2). No worker without an issued, schema-valid work order (ORDER-1).
-- Precedence when documents disagree (AUTH-7): user authorization & repository safeguards → current order → this policy → the harness operations doc (how to run panes/worktrees) → other prose in this file.
+- Precedence when documents disagree (AUTH-7): user authorization & repository safeguards → current order → this policy → the harness operations doc `.routing/herdr_orchestrator.md` (how to run panes/worktrees/tabs; read it before the first pane of a session) → other prose in this file.
 - **Every delegated role runs in a Herdr pane** — also roles on your own harness. Your Agent/subagent/Task tools are not a launch channel for roles; use them only for your own read-only intake (ORDER-9). Record `launch_channel` and `pane_id` in the order.
 - After dispatch, wait for RESULT_SUBMITTED / NEEDS_DECISION / BLOCKED / heartbeat timeout; check a silent pane every 600 000 ms, two silent checks → BLOCKED and reissue. An exit without a report is not a result (ORDER-8).
 - Per task: build the evidence packet (EVID-1..5; read at most 8 files yourself) → attest `trusted_flags` from your own inspection only, `null` when unknown (EVID-5) → **evaluate `evidence_orders.inspector_triggers` (INS-*) and `researcher_triggers` (RES-*)**; if any holds, issue that evidence order with `order_defaults` BEFORE calling Jev, or record a skip reason — silent skipping is a violation (EVID-6, EVID-7) → one Jev call with all 14 questions (CLS-1) → apply `decision.rules` in order → write `.routing/tasks/<task_id>.json` (`templates.task_record`, including `evidence_orders_evaluated`).

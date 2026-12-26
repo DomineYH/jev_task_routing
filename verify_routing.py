@@ -48,7 +48,7 @@ def load_json(path, rep):
 
 
 def check_files(routing, rep):
-    required = ["jev_task_routing.json", "jev_task_routing.schema.json", "models.json", "models.schema.json", "resolve_models.py", "ROUTING_POLICY.md", "verify_routing.py"]
+    required = ["jev_task_routing.json", "jev_task_routing.schema.json", "models.json", "models.schema.json", "resolve_models.py", "ROUTING_POLICY.md", "herdr_orchestrator.md", "verify_routing.py"]
     for name in required:
         p = routing / name
         if p.is_file():
