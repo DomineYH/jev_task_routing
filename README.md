@@ -1,8 +1,8 @@
 # jev_task_routing
 
-멀티 에이전트 코딩 파이프라인용 **작업 라우팅·거버넌스 정책**입니다. 호스트 세션(코디네이터)이 Jev(TypeSafe 의미 분류기)로 작업을 분류하고, 리스크에 맞는 최소 워크플로를 고른 뒤, 범위가 제한된 작업 지시서로만 워커를 움직이게 합니다. v2.5.6부터는 지시서 안에서 코드를 어떻게 쓰고 검토할지(작업 유형별 playbook, 보고서 계약)와 advisor 자문을 언제 붙일지도 정합니다. v2.5.7-draft부터 playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있으며, 설치 시 `.routing/playbooks/`로 복사됩니다. v2.5.8-draft부터 워커의 모델 사용량이 다 되면 `models.json`에 미리 적어 둔 대체 모델로만 넘어갑니다(MODEL-6). v2.5.9-draft부터 지시서마다 작업 위치(호스트 체크아웃 / 전용 worktree·브랜치 / 고정 커밋)가 정해지고, 같은 그룹의 pane은 Herdr의 한 tab에 모입니다(ORDER-11, ORDER-12).
+멀티 에이전트 코딩 파이프라인용 **작업 라우팅·거버넌스 정책**입니다. 호스트 세션(코디네이터)이 Jev(TypeSafe 의미 분류기)로 작업을 분류하고, 리스크에 맞는 최소 워크플로를 고른 뒤, 범위가 제한된 작업 지시서로만 워커를 움직이게 합니다. v2.5.6부터는 지시서 안에서 코드를 어떻게 쓰고 검토할지(작업 유형별 playbook, 보고서 계약)와 advisor 자문을 언제 붙일지도 정합니다. v2.5.7-draft부터 playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있으며, 설치 시 `.routing/playbooks/`로 복사됩니다. v2.5.8-draft부터 워커의 모델 사용량이 다 되면 `models.json`에 미리 적어 둔 대체 모델로만 넘어갑니다(MODEL-6). v2.5.9-draft부터 지시서마다 작업 위치(호스트 체크아웃 / 전용 worktree·브랜치 / 고정 커밋)가 정해지고, 같은 그룹의 pane은 Herdr의 한 tab에 모입니다(ORDER-11, ORDER-12). v2.5.10-draft부터 섀도 모드 대신 **확인 모드**를 씁니다 — 호스트가 워커를 띄우기 전에 분류 결과를 보여 주고 승인을 받습니다(ORDER-13).
 
-> 이 저장소는 **정책**입니다. 그 자체로는 아무것도 실행하거나 강제하지 않습니다. 실제 강제는 호스트 실행기가 구현해야 하며(ROUTING_POLICY.md §11 ENF), 그 전까지는 섀도 모드로만 운용합니다.
+> 이 저장소는 **정책**입니다. 그 자체로는 아무것도 실행하거나 강제하지 않습니다. 실제 강제는 호스트 실행기가 구현해야 하며(ROUTING_POLICY.md §11 ENF), 그 전까지는 사람이 옆에서 경로를 확인하며 씁니다(ORDER-13).
 
 ## 구성
 
@@ -12,6 +12,7 @@
 | `models.json` | **모델 설정의 유일한 위치** — 역할별 harness/model/effort, 기본값, 프로필(`standard`, `high_assurance`), 라우터(Jev) 연결 정보, 어댑터별 허용 effort, **사용량 소진 시 역할별 대체 모델 체인(`fallback`)** |
 | `models.schema.json` | `models.json`의 JSON Schema |
 | `resolve_models.py` | 역할별 최종 harness/model/effort와 그 출처(오버라이드/프로필/역할/기본값)를 출력하고 어댑터 preflight 수행. `--exhausted`로 사용량이 소진된 하네스를 주면 대신 쓸 대체 모델을 골라 줌 |
+| `confirm_status.py` | 이 경로를 사용자에게 확인받아야 하는지(CONFIRM/AUTO)와 확인·수정 횟수를 출력 (ORDER-13) |
 | `jev_task_routing.schema.json` | 설정 파일과 런타임 객체(request, evidence_packet, work_order, worker_question, task_record, worker_report, review_report, consultation record)의 JSON Schema |
 | `ROUTING_POLICY.md` | 규칙 ID(AUTH·MODEL·ROLE·ORDER·Q·EVID·CLS·WF·MOD·VER·SAFE·ENF·VAL·QUAL) 단일 출처 문서. JSON의 `rule_refs`가 여기를 가리킴 |
 | `AGENTS_ROUTING.md` | 프로젝트의 CLAUDE.md / AGENTS.md에 삽입되는 호스트 지시 블록 |
@@ -19,6 +20,7 @@
 | `verify_routing.py` | 설치 검증 스크립트 |
 | `init_routing.sh` | 설치 스크립트 (아래) |
 | `playbooks/` | **playbook의 유일한 출처** — 작업 유형별 단계·보고 증거·호스트 노트(Markdown + frontmatter). JSON에는 선택 규칙과 id → 경로만 있음. 형식은 `playbooks/README.md`, 저작권 고지는 `playbooks/NOTICE.md` |
+| `tests/` | 회귀 테스트. 저장소 루트에서 `python3 -m unittest discover -s tests` (`pip install jsonschema` 필요). 프로젝트에는 설치되지 않음 |
 | `build_config.py` | `jev_task_routing.json` 생성기. v2.4.0 원본 JSON을 입력으로 받으며 그 원본은 저장소에 없음. 프로젝트에는 설치되지 않음 |
 
 ## 설치
@@ -42,7 +44,7 @@ bash /tmp/jtr/init_routing.sh
 1. **의존성 확인** — `git`, `python3 ≥ 3.8`
 2. **git 저장소·인증 확인** — 현재 폴더가 git 저장소가 아니면 `git init` 안내 후 종료(exit 2). 원격에 접근할 수 없으면 `gh auth login` / `gh auth setup-git` 또는 credential helper·SSH 설정을 안내 후 종료(exit 3)
 3. **다운로드** — 저장소를 임시 폴더에 얕게 복제
-4. **설치** — `.routing/` 아래에 정책·스키마·`models.json`(**없을 때만** 생성, 있으면 유지하고 `models.example.json`만 갱신) + `playbooks/`(파일별 sha256을 `INSTALLED.json`에 기록) + `verify_routing.py`·`resolve_models.py` + `repo_checks.json`(없을 때만 예시로 생성) + `tasks/`·`evidence/` 생성, `.gitignore`에 `.routing/tasks/*.json`·`.routing/evidence/*.json` 추가, 구버전 `jev_task_routing_v*.json`은 `.bak`으로 이름 변경, `INSTALLED.json`에 버전·원본 커밋 기록. 기존 파일과 내용이 다르면 `.bak`으로 백업 후 교체
+4. **설치** — `.routing/` 아래에 정책·스키마·`models.json`(**없을 때만** 생성, 있으면 유지하고 `models.example.json`만 갱신) + `playbooks/`(파일별 sha256을 `INSTALLED.json`에 기록) + `verify_routing.py`·`resolve_models.py`·`confirm_status.py` + `herdr_orchestrator.md`(Herdr 운용 문서, 원본은 `examples/herdr/`) + `repo_checks.json`(없을 때만 예시로 생성) + `tasks/`·`evidence/` 생성, `.gitignore`에 `.routing/tasks/*.json`·`.routing/evidence/*.json` 추가, 구버전 `jev_task_routing_v*.json`은 `.bak`으로 이름 변경, `INSTALLED.json`에 버전·원본 커밋 기록. 기존 파일과 내용이 다르면 `.bak`으로 백업 후 교체
 5. **에이전트 지시 블록 삽입** — 하네스를 감지해 `CLAUDE.md`(Claude Code) 또는 `AGENTS.md`(codex·agy·opencode 등)에 `AGENTS_ROUTING.md` 내용을 추가. 파일이 없으면 생성, 있으면 끝에 추가. 마커(`<!-- jev-routing:start/end -->`) 사이만 관리하므로 **재실행해도 중복되지 않고 갱신**됩니다
 6. **검증** — `verify_routing.py` 실행(아래 참조)
 
@@ -74,14 +76,14 @@ python3 .routing/verify_routing.py --ping     # + Jev 엔드포인트 스모크 
 
 | 단계 | 내용 | 실패 시 |
 |---|---|---|
-| files | 정책 3종·verify·tasks/ 존재, repo_checks.json 존재 | FAIL / WARN |
+| files | 정책 파일·`herdr_orchestrator.md`·verify·tasks/ 존재, repo_checks.json 존재 | FAIL / WARN |
 | schema | 정책이 JSON Schema를 통과 | FAIL |
 | models | `models.json`이 스키마 통과, 정책의 모든 역할이 harness/model/effort를 해석할 수 있음, `active_profile` 존재, 어댑터 허용 effort 위반 없음 (MODEL-1/3/5) | FAIL |
 | repo_checks | `repo_checks.json`이 `repo_checks.schema.json`을 통과, `required_ci`마다 `commands` 존재, 미편집·unknowns 경고 | FAIL/WARN |
 | cross references | 워크플로→스테이지·역할 참조, Jev 14문항, JSON이 참조한 규칙 ID가 정책 문서에 정의됨, trusted flag마다 소비 규칙 존재, inspector/researcher·advisor 트리거 비어 있지 않음, playbook 선택 대상과 QUAL 규칙 참조 유효, playbook 파일 형식(frontmatter·id·단계 수와 길이·규칙 ID), Jev 예산 | FAIL |
 | agent instructions | CLAUDE.md 또는 AGENTS.md에 라우팅 블록 존재 | FAIL |
 | ORDER-9 guard hook | Claude Code 프로젝트면 user/project/local 중 한 곳에 훅 등록 여부, `hooks.json` mode 유효성 | WARN/FAIL |
-| task records | 기록된 과제마다 발동한 inspector/researcher 트리거(EVID-7)와 advisor 트리거(ROLE-9)에 지시서 또는 skip 기록이 있는지. `.routing/evidence/`의 검토 보고서에 증명 없는 차단 지적이 있는지(QUAL-9). advisor 사용 현황 한 줄 요약 | FAIL/WARN |
+| task records | 기록된 과제마다 발동한 inspector/researcher 트리거(EVID-7)와 advisor 트리거(ROLE-9)에 지시서 또는 skip 기록이 있는지. `.routing/evidence/`의 검토 보고서에 증명 없는 차단 지적이 있는지(QUAL-9). advisor 사용 현황 한 줄 요약. v2.5.10 이후 기록은 확인 없이 발행된 지시서, 호스트가 확인 없이 보낸 minor, 확인값과 다른 기록(ORDER-13)도 검사하고 확인·수정 횟수를 출력 | FAIL/WARN |
 | install record | INSTALLED.json 버전 = 설정 버전 | WARN |
 | environment | `TYPESAFE_API_KEY` 설정 여부 | WARN |
 | ping (옵션) | 엔드포인트 도달·인증 확인, `response.model`이 고정 버전과 같은지 | FAIL/WARN |
@@ -117,12 +119,14 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
 |---|---|
 | `subagent_type`이 역할 ID, 또는 프롬프트에 "You are the implementer"류 역할 지정 | **deny** |
 | 프롬프트에 작업 지시서 필드(`order_id`, `write_scope`, `acceptance_criteria` …) | **deny** |
-| 구현·수정·테스트 실행·커밋·배포 등 쓰기/실행 의도(한국어 포함) | **deny** (AUTH-1) |
+| 구현·수정·테스트 실행·커밋·배포 등 쓰기/실행 의도("수정해줘" 같은 한국어 포함) | **deny** (AUTH-1) |
+| 편집 도구가 없는 타입(`Explore`, `Plan`)이 위 동사를 언급만 함(예: "merge 함수 위치 찾기") | allow. "고쳐줘"처럼 직접 시키는 문장만 deny |
+| "수정하지 마", "do not modify" 같은 금지 문장 | 쓰기 의도로 보지 않음 |
 | `allow_subagent_types`(기본 `["Explore"]`)에 있고 위 신호 없음 | allow (조용히) |
-| 목록에 없는 타입이고 위 신호 없음 | `unlisted_subagent_type`에 따라 **ask**(기본) / deny / allow |
+| 목록에 없는 타입이거나 `subagent_type`을 생략함(범용 에이전트)이고 위 신호 없음 | `unlisted_subagent_type`에 따라 **ask**(기본) / deny / allow |
 | Agent/Task 이외 도구, 또는 `.routing/`이 없는 디렉터리 | 관여하지 않음 |
 
-`mode`를 `ask`로 두면 모든 deny가 사용자 확인으로 바뀌고, `log`로 두면 차단 없이 `.routing/hook_log.jsonl`에만 기록합니다(섀도 모드에서 오탐 확인용으로 유용). 모든 판정은 로그에 남습니다.
+`mode`를 `ask`로 두면 모든 deny가 사용자 확인으로 바뀌고, `log`로 두면 차단 없이 `.routing/hook_log.jsonl`에만 기록합니다(오탐 확인용으로 유용). 모든 판정은 로그에 남습니다.
 
 한계: 호스트가 역할 이름도 지시서 필드도 쓰기 동사도 없이 서브에이전트에 작업을 넘기면 통과합니다. 그런 경우는 `ask`로 사용자에게 올라오므로, 로그에서 `ask`가 반복되는 패턴을 보고 `allow_subagent_types`를 조정하세요.
 
@@ -288,7 +292,7 @@ bash init_routing.sh --uninstall-hooks # 세 스코프에서 모두 제거
 6. **playbook과 design_note** — `playbooks.select`에서 작업 유형에 맞는 playbook을 고르고 `.routing/playbooks/<id>.md`를 읽어 해시를 기록하고(QUAL-1), standard/high 딜리버리면 로직보다 먼저 데이터 형태·상태 소유자·경계를 `design_note`에 적음. 모듈 경계를 넘으면 후보 형태를 둘 이상 비교(QUAL-2)
 7. **verification_plan** — 체크 패밀리 단위로 task_record에 기록 (VER-5)
 8. **advisor 트리거 평가** — `consultation_orders.advisor_triggers`(ADV-1..5)를 계획 직후·검토 판정 직후·수리 지시서 발행 전에 대조. 참이면 `decision_question`을 적은 자문 지시서를 발행하거나 skip 사유를 기록(ROLE-9). 값싼 검사로 가를 수 있으면 실행해서 가르는 쪽이 우선
-9. **작업 지시서 발행** — 역할별, 스키마 검증 통과한 것만 (ORDER-1). 구현 지시서에는 playbook 단계와 `design_note`가 들어감. `workspace`에 작업 위치·브랜치(ORDER-11), `herdr_tab_id`에 그룹 tab(ORDER-12)을 적음. 섀도 모드에서는 여기서 멈춤
+9. **작업 지시서 발행** — 역할별, 스키마 검증 통과한 것만 (ORDER-1). 구현 지시서에는 playbook 단계와 `design_note`가 들어감. `workspace`에 작업 위치·브랜치(ORDER-11), `herdr_tab_id`에 그룹 tab(ORDER-12)을 적음. **첫 planner/implementer 지시서 전에** `confirm_status.py`를 돌려 CONFIRM이면 경로를 보여 주고 승인을 기다림(ORDER-13)
 10. **보고서 검사** — 구현자는 `templates.worker_report`, 검토자는 `templates.review_report`로 보고. 증거 없는 주장과 증명 없는 차단 지적은 받아들이지 않음(QUAL-9, QUAL-10)
 11. **completion_gate** — 증거 대조 후 호스트만 수락 (AUTH-5)
 
@@ -346,7 +350,7 @@ playbook 본문은 [`playbooks/<id>.md`](playbooks/)에만 있습니다(v2.5.7�
 | `performance` | task_type=performance | 기준선 측정 → 측정된 원인 → 가장 싼 처방부터 → 같은 하네스로 재측정 |
 | `investigation` / `prototype` | exploration | 읽기 전용 답변 / 버리는 코드로 결정만 산출 |
 
-**Jev와의 연결은 한 방향입니다.** Jev의 `task_type`·`work_mode`가 playbook을 고르고, 결정 규칙이 낸 리스크가 적용할 QUAL 규칙 범위를 정합니다. playbook은 분류·리스크·`testing_mode`를 바꾸지 못하며, 테스트 순서가 충돌하면 `testing_mode`를 따릅니다(QUAL-1). 그래서 Jev가 작업 유형을 잘못 분류하면 playbook도 잘못 붙습니다 — 섀도 모드 교정에서 함께 확인하세요.
+**Jev와의 연결은 한 방향입니다.** Jev의 `task_type`·`work_mode`가 playbook을 고르고, 결정 규칙이 낸 리스크가 적용할 QUAL 규칙 범위를 정합니다. playbook은 분류·리스크·`testing_mode`를 바꾸지 못하며, 테스트 순서가 충돌하면 `testing_mode`를 따릅니다(QUAL-1). 그래서 Jev가 작업 유형을 잘못 분류하면 playbook도 잘못 붙습니다 — 경로를 확인할 때 작업 유형도 함께 보세요.
 
 | 보고서 | 작성자 | 핵심 요건 |
 |---|---|---|
@@ -390,22 +394,41 @@ herdr pane split <같은 tab의 pane> --direction right --cwd <작업 위치> --
 
 `herdr worktree create`는 쓰지 않습니다 — worktree를 별도 workspace로 열어 그룹이 흩어집니다. tab이 붐비면 결과를 회수한 pane을 닫고, 같은 그룹에 두 번째 tab을 만들지 않습니다. 세부 절차는 [`examples/herdr/herdr_orchestrator.md`](examples/herdr/herdr_orchestrator.md) §1-1, §1-2.
 
-## 섀도 모드 → 실행 전환
+## 확인 모드 (ORDER-13)
 
-설치 직후 지시 블록에는 **SHADOW MODE: ON**이 들어 있습니다. 라우팅과 기록만 하고 워커를 띄우지 않습니다. 다음을 마친 뒤 사람이 그 줄을 지웁니다.
+임계값은 아직 실측으로 맞춘 값이 아닙니다. 그래서 워커를 띄우기 전에 사용자가 분류를 확인합니다. 설치 직후부터 실제 과제에 씁니다.
 
-**(1) 교정** — 실제 이슈 30~50건을 라우팅하고 사람이 정답을 라벨링해 측정합니다 (`validation.priority_metrics` 순서):
+```
+T-123 · bug_fix · standard · implementer+task-verifier · test_first · 결제 재시도, 위험 점수 모두 0.1 이하
+```
 
-- high를 놓친 건 → 0이어야 함
-- minor로 잘못 허용된 건 → 0이어야 함
+호스트가 위 한 줄을 보여 주면 승인하거나 고칩니다("high로", "test_with_change로"). 답이 없으면 진행하지 않습니다.
+
+- **언제**: 라우팅이 끝난 뒤 첫 planner/implementer 지시서 전(delivery·emergency). Jev 호출 전의 inspector/researcher 조사와 advisor 자문은 읽기 전용이라 확인 없이 돕니다 — 그래서 Jev가 빈틈을 채운 자료로 분류합니다.
+- **자동 전환**: 수정 없이 승인한 경로가 20건 이어지면(`delegation.route_confirmation.auto_after_clean`) standard와 high는 묻지 않고 진행하고 다음 보고에 경로를 적습니다. **minor는 항상 확인**합니다 — 독립 검토가 빠지는 유일한 delivery 경로라서 횟수에도 넣지 않습니다.
+- **다시 확인으로**: 한 번이라도 고치면(진행된 뒤에 알게 된 것 포함) 횟수가 0이 됩니다. Jev 모델·문항·임계값·결정 규칙이 바뀌어도 새로 셉니다.
+- **그대로인 것**: push·PR·머지·배포는 이 확인과 별개로 항상 승인이 필요합니다(AUTH-4).
+
+```bash
+python3 .routing/confirm_status.py --risk standard
+# CONFIRM  (7 of 20 confirmed routes in a row without a correction)
+# classifier: 3f0c1a9be2d4
+# routes: 8 confirmed by the user, 1 corrected, 0 automatic; clean in a row 7/20
+```
+
+**교정** — `task_record.route_confirmation`의 `proposed`(제안)와 `final`(확정)이 그대로 채점 자료입니다. 이 순서로 봅니다(`validation.priority_metrics`):
+
+- high를 놓친 건, minor로 잘못 허용된 건 → 0이어야 함
 - NEEDS_CONTEXT / BLOCKED 비율, 2회차 재호출 비율 → 높으면 `risk_clear_max`(0.1) 상향 검토
 - 한국어 요청의 정규화 손실(부정문·식별자)
-- `task_type` 오분류 → playbook이 그대로 따라가므로 함께 라벨링
-- advisor 트리거: `verify_routing.py`가 출력하는 사용 현황으로 호스트가 평가를 기록하는지 확인. 섀도 모드에서는 워커가 뜨지 않아 ADV-1(수리 재실패)·ADV-2(검토 지적 이견)는 발동할 수 없고, ADV-3·4·5만 관찰됨
+- `task_type` 오분류 → playbook이 그대로 따라감
+- advisor 트리거를 호스트가 평가해 기록하는지 — `verify_routing.py`가 사용 현황을 출력함
 
-임계값은 개발 세트로 튜닝하고 별도 holdout으로 보고합니다(VAL-1, VAL-3).
+임계값·문항·Jev 모델을 바꿀 때는 쌓인 기록으로 먼저 다시 채점합니다. 임계값은 저장된 `jev_answers`로, 문항이나 모델은 저장된 증거로 Jev를 다시 불러 비교하고, 워커는 띄우지 않습니다. 개발 세트로 튜닝하고 별도 holdout으로 보고합니다(VAL-1, VAL-3).
 
-**(2) ENF 체크리스트** — 최소 다음이 코드로 존재해야 합니다:
+### 사람 없이 돌리기 전 체크리스트 (ENF)
+
+확인 모드는 사람이 옆에 있을 때를 전제로 합니다. 무인으로 돌리거나 다른 사람에게 배포하려면 최소 다음이 코드로 있어야 합니다:
 
 - [ ] 작업 지시서가 스키마 검증을 통과해야만 워커 실행 (ORDER-1)
 - [ ] 워커 실행 명령이 호스트 세션에서만 나감 — 워커 세션에는 spawn 권한 없음 (ENF-2)
@@ -420,7 +443,9 @@ herdr pane split <같은 tab의 pane> --direction right --cwd <작업 위치> --
 `examples/herdr/`에 이 정책과 함께 쓰는 프로젝트 문서의 정리본이 있습니다.
 
 - `AGENTS.md` — 호스트 규칙(코드는 워커가 작성, 문서 우선순위, 워커 수 최소화는 구현 워커에만, 대기·생존 확인, 권한) + 라우팅 블록
-- `herdr_orchestrator.md` (한국어) / `herdr_orchestrator_en.md` (English) — Herdr 운용 메커니즘만(점검, 재사용·분할, 지시 전달, 대기, 보고서 처리, 통합, 정리). 정책과 겹치던 문장은 규칙 ID 포인터로 대체
+- `herdr_orchestrator.md` (한국어) / `herdr_orchestrator_en.md` (English) — Herdr 운용 메커니즘만(점검, 재사용·분할, 지시 전달, 대기, 보고서 처리, 통합, 정리). 정책과 겹치던 문장은 규칙 ID 포인터로 대체. **한국어판은 설치 시 `.routing/herdr_orchestrator.md`로 복사**되고 지시 블록이 그 경로를 가리킴
+
+설치본은 정책 파일처럼 업데이트 때 교체됩니다(바뀌었으면 `.bak` 백업). 프로젝트만의 Herdr 규칙은 이 파일이 아니라 CLAUDE.md/AGENTS.md의 마커 바깥에 적으세요. 프로젝트 루트에 이미 `herdr_orchestrator.md`가 있으면 건드리지 않고 경고만 합니다 — 두 벌이면 호스트가 다른 판을 읽을 수 있으니 고유 내용만 옮기고 루트 사본은 지우는 편이 좋습니다.
 
 문서 간 우선순위(AUTH-7): 사용자 승인·저장소 보호 → 현재 작업 지시서 → 정책 → 하네스 운용 문서 → AGENTS.md의 나머지 산문.
 
@@ -439,6 +464,8 @@ python3 .routing/migrate_models.py .routing/models.json .routing/models.example.
 ```bash
 bash /tmp/jtr/init_routing.sh --ref v2.5.0
 ```
+
+v2.5.9 → v2.5.10: `init_routing.sh`를 다시 실행하면 지시 블록의 `SHADOW MODE: ON`이 확인 모드로 바뀝니다 — **이때부터 호스트가 승인을 받은 뒤 워커를 실제로 띄웁니다.** `.routing/herdr_orchestrator.md`와 `confirm_status.py`가 새로 설치됩니다. `route_confirmation`은 선택 항목이고 검사는 v2.5.10 이후에 쓴 기록에만 적용됩니다.
 
 v2.5.8 → v2.5.9: `init_routing.sh`를 다시 실행하면 지시 블록에 작업 위치·tab 규칙이 들어갑니다. `models.json`은 바뀌지 않습니다. 새 필드(`work_order.workspace` 객체, `herdr_tab_id`, `task_record.group_id`)는 선택 항목이고, 작업 위치·tab 검사는 v2.5.9 이후에 쓴 기록에만 적용됩니다.
 
@@ -475,10 +502,14 @@ v2.5.5 → v2.5.6: 새 task_record 필드(`playbook_id`, `design_note`, `consult
 | `[FAIL] ... writes product files but has no own worktree and branch` | 쓰기 지시서는 작성자가 하나여도 전용 worktree·브랜치가 필요(ORDER-11). `workspace`에 `location: worktree`, `worktree_path`, `branch`를 채움 |
 | `[FAIL] ... must run in a detached worktree at a fixed commit` / `reviews/tests inside a writer's worktree` | 검토·특수 검사는 고정 커밋의 detached worktree에서(`git worktree add --detach <path> <sha>`) |
 | `[FAIL] ... opened in several Herdr tabs` | 같은 과제·그룹의 pane이 여러 tab에 열림(ORDER-12). 그룹 tab 안에서 `herdr pane split`으로 열고, `herdr worktree create`는 쓰지 않음 |
+| `[FAIL] missing: .routing/herdr_orchestrator.md` | Herdr 운용 문서가 자동 설치되기 전 버전으로 설치함. `init_routing.sh`를 다시 실행 |
+| `[FAIL] ... issued without a route_confirmation record` | 호스트가 경로 확인을 건너뜀(ORDER-13). 확인받은 값을 `route_confirmation`에 적고, 지시 블록이 v2.5.10 이상인지 확인 |
+| 20건을 채웠는데 계속 CONFIRM | `confirm_status.py`로 횟수 확인. 수정이 있었거나, Jev 모델·문항·임계값이 바뀌어 `classifier`가 달라졌거나, minor 과제임(항상 확인) |
 | 잘못된 하네스에 블록이 들어감 | 해당 파일에서 마커 블록을 지우고 `--harness`로 재실행 |
 
 ## 버전
 
+- **2.5.10-draft** — ① 섀도 모드를 확인 모드로 교체(ORDER-13): 워커를 띄우기 전에 사용자가 경로를 확인하고, 수정 없이 20건 이어지면 standard·high는 자동, minor는 항상 확인. `confirm_status.py`, `task_record.route_confirmation`, `verify_routing` 검사. ② 결정 규칙 결합 방식 명시(`decision.evaluation`): CLS-3이 앞서 정한 high를 덮어쓰던 문제 수정. ③ 지시 블록이 워커 세션에게도 호스트라고 말하던 문제 수정(ENF-7). ④ 2.5.5~2.5.7에서 업그레이드하면 검증이 실패하던 마이그레이션 수정. ⑤ ORDER-9 훅: "수정해줘" 같은 한국어 지시와 `subagent_type` 생략을 놓치던 것, 읽기 전용 조사를 막던 것 수정. ⑥ `init_routing.sh`가 Herdr 운용 문서를 `.routing/herdr_orchestrator.md`로 설치하고 지시 블록이 그 경로를 가리킴. ⑦ `tests/` 회귀 테스트. 스테이지·역할·워크플로·임계값·모델 설정·Jev 문항은 변경 없음.
 - **Opus·Sonnet 5.6 전환 (2026-12-22, 정책 2.5.9-draft 그대로)** — planner claude/claude-opus-5-6·xhigh, implementer claude/claude-opus-5-6·high, 대체 체인의 Opus·Sonnet을 5.6으로(Haiku는 5.5 유지), high_assurance의 task-verifier를 codex/gpt-6.3-astra·medium으로. 나머지 역할은 그대로.
 - **기본 모델 변경 (2026-12-21, 정책 2.5.9-draft 그대로)** — planner claude/claude-fable-5-2·high, implementer claude/claude-opus-5-5·high, task-verifier agy/gemini-4-neon·high, inspector agy/gemini-4-helium·high, researcher agy/gemini-4-neon·medium, tester agy/gemini-4-helium·high, advisor codex/gpt-6.3-astra·high. advisor가 planner와 다른 모델이 되어 ROLE-8 경고 해소. planner·implementer는 대체 체인도 claude뿐이라 claude 소진 시 BLOCKED(검증 경고). 기존 설치의 `models.json` roles는 마이그레이션이 건드리지 않으므로 직접 바꿔야 함.
 - **2.5.9-draft** — 작업 위치(ORDER-11): 읽기 전용 지시서는 호스트 체크아웃, 쓰는 워커는 하나여도 전용 worktree·브랜치(`jev/`, 스트림 `--<stream>`, `proto/`, `hotfix/`), 수리·사용량 소진 재실행은 같은 worktree, 검토·특수 검사는 고정 커밋의 detached worktree, 정리 규칙. Herdr 배치(ORDER-12): 저장소당 workspace 하나, 호스트 전용 tab, 그룹(기본 과제)당 tab 하나, `herdr worktree create` 미사용. `delegation.work_location`·`herdr_layout`, `work_order.workspace`(객체)·`herdr_tab_id`, `task_record.group_id`·`herdr_tab_id`, `verify_routing` 검사 추가. 스테이지·역할·워크플로·임계값·모델 설정·Jev 문항은 변경 없음.

@@ -19,10 +19,11 @@ HARNESS=""
 PING=0
 AUTH_CHECK=1
 DEST=".routing"
-POLICY_FILES=(jev_task_routing.json jev_task_routing.schema.json models.json models.schema.json resolve_models.py migrate_models.py ROUTING_POLICY.md verify_routing.py AGENTS_ROUTING.md repo_checks.example.json repo_checks.schema.json hooks/jev_order9_guard.py hooks/hooks.example.json)
+POLICY_FILES=(jev_task_routing.json jev_task_routing.schema.json models.json models.schema.json resolve_models.py migrate_models.py confirm_status.py ROUTING_POLICY.md verify_routing.py AGENTS_ROUTING.md repo_checks.example.json repo_checks.schema.json hooks/jev_order9_guard.py hooks/hooks.example.json)
 HOOK_SCOPE="user"
 HOOK_SCOPE_SET=0
 UNINSTALL_HOOKS=0
+OPS_SRC="examples/herdr/herdr_orchestrator.md"   # Herdr operations doc (AUTH-7), installed as $DEST/herdr_orchestrator.md
 MARK_START="<!-- jev-routing:start"
 MARK_END="<!-- jev-routing:end -->"
 
@@ -164,13 +165,13 @@ printf '%s    source revision: %s%s\n' "$c_dim" "$SRC_COMMIT" "$c_off"
 # ---------------------------------------------------------------- 3. install
 info "3/6 Installing into $DEST/"
 mkdir -p "$DEST/tasks"
-for f in jev_task_routing.json jev_task_routing.schema.json models.schema.json resolve_models.py migrate_models.py ROUTING_POLICY.md verify_routing.py repo_checks.example.json repo_checks.schema.json; do
+for f in jev_task_routing.json jev_task_routing.schema.json models.schema.json resolve_models.py migrate_models.py confirm_status.py ROUTING_POLICY.md verify_routing.py repo_checks.example.json repo_checks.schema.json; do
   if [[ -f "$DEST/$f" ]] && ! cmp -s "$SRC/$f" "$DEST/$f"; then
     cp "$DEST/$f" "$DEST/$f.bak"; warn "updated $DEST/$f (previous copy saved as $f.bak)"
   fi
   cp "$SRC/$f" "$DEST/$f"
 done
-chmod +x "$DEST/verify_routing.py" "$DEST/resolve_models.py"
+chmod +x "$DEST/verify_routing.py" "$DEST/resolve_models.py" "$DEST/confirm_status.py"
 # playbooks are policy files: the source repository is their only origin (QUAL-1)
 # (sources before v2.5.7 keep playbooks inside the config and have no files to install)
 [[ ${#PLAYBOOK_FILES[@]} -gt 0 ]] && mkdir -p "$DEST/playbooks"
@@ -186,6 +187,21 @@ for f in "$DEST"/playbooks/*.md; do
   [[ -f "$f" ]] || continue
   [[ -f "$SRC/playbooks/$(basename "$f")" ]] || warn "$f is not in the source and is not used (remove it, or add it to playbooks.catalog upstream)"
 done
+# Herdr operations doc (how to run panes/worktrees/tabs): managed like the policy files, named in the agent block
+OPS_DOC="$DEST/herdr_orchestrator.md"
+if [[ -f "$SRC/$OPS_SRC" ]]; then
+  if [[ -f "$OPS_DOC" ]] && ! cmp -s "$SRC/$OPS_SRC" "$OPS_DOC"; then
+    cp "$OPS_DOC" "$OPS_DOC.bak"; warn "updated $OPS_DOC (previous copy saved as herdr_orchestrator.md.bak)"
+  fi
+  cp "$SRC/$OPS_SRC" "$OPS_DOC"
+  if [[ -f herdr_orchestrator.md ]]; then  # never touch a copy the project keeps itself
+    if cmp -s herdr_orchestrator.md "$OPS_DOC"; then
+      warn "herdr_orchestrator.md in the project root is identical to $OPS_DOC — the agent block uses $OPS_DOC, so the root copy can be deleted"
+    else
+      warn "kept your herdr_orchestrator.md in the project root; the agent block uses $OPS_DOC — move your own additions to CLAUDE.md/AGENTS.md outside the markers and delete the root copy, so the host does not read two versions"
+    fi
+  fi
+fi
 # models.json is user-edited: create once, keep an always-fresh example beside it
 cp "$SRC/models.json" "$DEST/models.example.json"
 if [[ -f "$DEST/models.json" ]]; then
@@ -224,7 +240,7 @@ cat = json.load(open(dest / "jev_task_routing.json", encoding="utf-8")).get("pla
 pbs = {pid: hashlib.sha256((dest / e["path"]).read_bytes()).hexdigest() for pid, e in cat.items() if isinstance(e, dict) and e.get("path") and (dest / e["path"]).is_file()}
 json.dump({"policy_version": sys.argv[2], "source": sys.argv[3], "source_revision": sys.argv[4],
            "installed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-           "shadow_mode": True, "hook_scope": sys.argv[5], "playbooks_sha256": pbs}, open(sys.argv[1], "w"), indent=2)
+           "hook_scope": sys.argv[5], "playbooks_sha256": pbs}, open(sys.argv[1], "w"), indent=2)
 PY
 }
 write_installed "pending"
@@ -272,6 +288,11 @@ p.write_text(text, encoding="utf-8")
 print(f"    {action} {target}")
 PY
 }
+for t in "${TARGETS[@]}"; do
+  if [[ -f "$t" ]] && grep -q 'SHADOW MODE: ON' "$t"; then
+    warn "$t: shadow mode (route and record only) is replaced by route confirmation — the host now launches workers after you approve the route (ORDER-13)"
+  fi
+done
 for t in "${TARGETS[@]}"; do install_block "$t" "$SRC/AGENTS_ROUTING.md"; done
 printf '%s    harness: %s%s\n' "$c_dim" "$HARNESS" "$c_off"
 
@@ -382,6 +403,7 @@ ${c_grn}Installation complete.${c_off}
   Models   : $DEST/models.json  (edit this to change harness/model/effort per role)
   Hook     : ORDER-9 guard scope=$HOOK_SCOPE  (config: $DEST/hooks.json, log: $DEST/hook_log.jsonl)
   Rules    : $DEST/ROUTING_POLICY.md
+  Herdr    : $DEST/herdr_orchestrator.md  (how to run panes, worktrees and tabs)
   Agents   : ${TARGETS[*]}  (block between jev-routing markers)
   Records  : $DEST/tasks/ and $DEST/evidence/   (git-ignored)
 
@@ -389,7 +411,7 @@ Next steps:
   1. Edit $DEST/repo_checks.json to match your CI, and $DEST/models.json for role models
      (check: python3 $DEST/resolve_models.py).
   2. export TYPESAFE_API_KEY=...   then: python3 $DEST/verify_routing.py --ping
-  3. Run in SHADOW MODE for 30–50 real tasks before enabling dispatch (see README).
+  3. Start with a real task: the host shows you the route and waits for your OK before it launches workers (ORDER-13, see README).
   4. git add $DEST ${TARGETS[*]} .gitignore && git commit -m "chore: install jev_task_routing v$POLICY_VERSION"
 EOF
 else

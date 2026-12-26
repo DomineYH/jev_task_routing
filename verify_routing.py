@@ -48,7 +48,7 @@ def load_json(path, rep):
 
 
 def check_files(routing, rep):
-    required = ["jev_task_routing.json", "jev_task_routing.schema.json", "models.json", "models.schema.json", "resolve_models.py", "ROUTING_POLICY.md", "verify_routing.py"]
+    required = ["jev_task_routing.json", "jev_task_routing.schema.json", "models.json", "models.schema.json", "resolve_models.py", "confirm_status.py", "ROUTING_POLICY.md", "herdr_orchestrator.md", "verify_routing.py"]
     for name in required:
         p = routing / name
         if p.is_file():
@@ -472,6 +472,7 @@ def _iter_orders(items):
 
 
 WRITE_PURPOSES = {"implementation", "repair", "prototype"}
+ROUTED_PURPOSES = {"planning", "implementation", "repair"}  # orders that follow a confirmed route (ORDER-13)
 DETACHED_PURPOSES = {"independent_review", "special_test"}
 HOST_PURPOSES = {"repository_evidence", "external_research", "planning", "technical_consultation", "post_deployment_check"}
 
@@ -524,11 +525,38 @@ def check_work_location(name, t, orders, rep):
     return bad, (t.get("group_id") or t.get("task_id")), (next(iter(tabs)) if len(tabs) == 1 else None)
 
 
-def check_task_records(routing, rep, schema=None, models=None):
+def check_route_confirmation(name, t, orders, rule, rep):
+    """ORDER-13 for one task record written under 2.5.10+. Returns the number of violations."""
+    bad = 0
+    rc = t.get("route_confirmation")
+    if rc is None:
+        routed = [label for label, o in orders if o.get("order_id") and o.get("purpose") in ROUTED_PURPOSES]
+        if routed and t.get("mode") in rule.get("applies_to_modes", []):
+            bad += 1
+            rep.error(f"{name}: orders {routed} were issued without a route_confirmation record (ORDER-13)")
+        return bad
+    if not isinstance(rc, dict) or not all(isinstance(rc.get(k), dict) for k in ("proposed", "final")):
+        return bad  # already reported by the schema check
+    fields = rule.get("correctable_fields", [])
+    differs = [f for f in fields if t.get(f) != rc["final"].get(f)]
+    if differs:
+        bad += 1
+        rep.error(f"{name}: {differs} in the record differ from route_confirmation.final (ORDER-13)")
+    if rc.get("decided_by") == "host":
+        if rc["final"].get("risk") in rule.get("always_confirm_risk", []):
+            bad += 1
+            rep.error(f"{name}: a {rc['final'].get('risk')} route was dispatched without the user's confirmation (ORDER-13)")
+        if any(rc["proposed"].get(f) != rc["final"].get(f) for f in fields):
+            bad += 1
+            rep.error(f"{name}: the route was changed with decided_by 'host'; only the user corrects a route (ORDER-13)")
+    return bad
+
+
+def check_task_records(routing, rep, schema=None, models=None, cfg=None):
     """Surface EVID-7 / ORDER-9 violations in recorded tasks without ever crashing on a malformed record."""
     recs = sorted((routing / "tasks").glob("*.json"))
     if not recs:
-        rep.ok("no task records yet (shadow mode not started)")
+        rep.ok("no task records yet")
         return
     adv_stats = {"records": 0, "evaluated": 0, "fired": 0, "issued": 0, "skipped": 0}  # records written under >= 2.5.6 only
     validator = None
@@ -542,6 +570,7 @@ def check_task_records(routing, rep, schema=None, models=None):
     fb_stats = {"records": 0, "switches": 0, "blocked": 0}
     group_tabs = {}  # ORDER-12: group_id -> {tab: [record names]}
     loc_checked = 0
+    conf_rule = (cfg or {}).get("delegation", {}).get("route_confirmation")
     for r in recs:
         try:
             t = json.loads(r.read_text(encoding="utf-8"))
@@ -580,6 +609,8 @@ def check_task_records(routing, rep, schema=None, models=None):
                 violations += v
                 if grp and tab:
                     group_tabs.setdefault(grp, {}).setdefault(tab, []).append(r.name)
+            if conf_rule and _version_at_least(t.get("policy_version"), (2, 5, 10)):
+                violations += check_route_confirmation(r.name, t, [(lb, o) for lb, o in _iter_orders(items) if o is not None], conf_rule, rep)
             # MODEL-6: an automatic switch may only land on a declared candidate
             chains = ((models or {}).get("fallback") or {}).get("roles", {})
             for i, fbk in enumerate(t.get("model_fallbacks") or []):
@@ -640,6 +671,10 @@ def check_task_records(routing, rep, schema=None, models=None):
         rep.ok(f"work location / Herdr tabs audited in {loc_checked} record(s) written under v2.5.9+ (ORDER-11, ORDER-12)")
     if fb_stats["switches"]:
         rep.ok(f"quota fallback: {fb_stats['switches']} switch record(s) in {fb_stats['records']} task(s), {fb_stats['blocked']} ending BLOCKED with no candidate (MODEL-6)")
+    if conf_rule and models:
+        from confirm_status import status as confirmation_status
+        c = confirmation_status(routing, cfg, models)
+        rep.ok(f"route confirmation: {c['confirmed_by_user']} by the user, {c['corrected']} corrected, {c['automatic']} automatic; clean in a row {c['clean_in_a_row']}/{c['auto_after_clean']} (ORDER-13)")
     # advisor usage (ROLE-9): make "is the advisor ever used?" answerable from the records
     a = adv_stats
     line = f"advisor usage: {a['evaluated']}/{a['records']} record(s) written under v2.5.6+ evaluated triggers, {a['fired']} with a trigger fired, {a['issued']} consultation order(s) issued, {a['skipped']} with a recorded skip"
@@ -834,8 +869,8 @@ def main():
     check_playbooks(routing, cfg, policy_md, rep, schema)
     print("[5/9] agent instructions")
     check_agent_block(project, rep)
-    print("[6/9] task records and reports (EVID-7 / ORDER-9 / ORDER-11 / ORDER-12 / ROLE-9 / QUAL-9 / MODEL-6)")
-    check_task_records(routing, rep, schema, models)
+    print("[6/9] task records and reports (EVID-7 / ORDER-9 / ORDER-11..13 / ROLE-9 / QUAL-9 / MODEL-6)")
+    check_task_records(routing, rep, schema, models, cfg)
     check_reports(routing, rep, schema)
     print("[7/9] ORDER-9 guard hook")
     check_hook(project, routing, rep)

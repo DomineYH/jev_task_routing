@@ -10,6 +10,8 @@ Never changes roles, default, active_profile, profiles or router. Only:
   - adds shipped adapters that the user file lacks entirely
   - adds the shipped fallback block (MODEL-6) when the user file has none, with mode "ask":
     its chains name the shipped models, so nothing switches automatically until you review them
+  - adds an effort that a fallback candidate uses, and the shipped adapter lists, to adapters.<harness>.efforts
+    when yours lacks it (a models.json from 2.5.5-2.5.7 failed verification without this)
   - updates version / requires_policy_version to the shipped values
 Prints one line per change; exit 0 (changed or not), 1 on read error.
 """
@@ -82,6 +84,16 @@ def main():
         user.clear()
         user.update(rebuilt)
         changes.append("added fallback (MODEL-6) from shipped defaults with mode 'ask' — review fallback.roles, then set mode 'auto' if you want automatic switching")
+
+    # a fallback candidate must pass the static preflight against the user's own adapter entry (MODEL-3, MODEL-6)
+    for h in sorted(adapters):
+        have = adapters[h].get("efforts", [])
+        wanted = {c.get("effort") for chain in ((user.get("fallback") or {}).get("roles") or {}).values() for c in chain or [] if c.get("harness") == h}
+        extra = [e for e in ship_ad.get(h, {}).get("efforts", []) if e in wanted and e not in have]
+        if extra:
+            adapters[h]["efforts"] = have + extra
+            adapters[h]["notes"] = (adapters[h].get("notes", "") + f" | migration added efforts used by fallback {extra}; verify against the installed adapter").strip(" |")
+            changes.append(f"adapters.{h}.efforts += {extra} (used by fallback candidates) — verify against the installed adapter")
 
     for k in ("version", "requires_policy_version"):
         if ship.get(k) and user.get(k) != ship.get(k):
