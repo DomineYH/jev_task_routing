@@ -574,30 +574,31 @@ def _pane(order):
     return pane.strip() if isinstance(pane, str) else ""
 
 
-def _latest_revisions(orders):
-    """One (label, order) per order_id: the highest order_revision, in the order the host recorded them."""
-    def revision(o):
-        r = str(o.get("order_revision"))
-        return int(r) if r.isdigit() else 0
-    latest = {}
+def _current(orders):
+    """The highest order_revision of each order_id. Revisions that cannot be ranked all stay, and key order in the record never matters."""
+    groups, current = {}, []
     for label, o in orders:
-        if o["order_id"] not in latest or revision(o) >= revision(latest[o["order_id"]][1]):
-            latest.pop(o["order_id"], None)
-            latest[o["order_id"]] = (label, o)
-    return list(latest.values())
+        groups.setdefault(o["order_id"], []).append((label, o))
+    for group in groups.values():
+        revisions = [str(o.get("order_revision")).strip() for _, o in group]
+        ranks = [int(r) if r.isdecimal() else None for r in revisions]
+        current += [x for x, rank in zip(group, ranks) if None in ranks or rank == max(ranks)]
+    return current
+
+
+def _same_commit(a, b):
+    """Two ids of one commit, full or abbreviated to at least 7 characters. Branch names and shorter ids never match."""
+    a, b = (str(x or "").strip().lower() for x in (a, b))
+    return all(re.fullmatch(r"[0-9a-f]{7,64}", x) for x in (a, b)) and (a.startswith(b) or b.startswith(a))
 
 
 def _verdict(t, order, reports):
     """Verdict of the reports for exactly this order revision and commit; None when there is no such report."""
     ws = order.get("workspace")
-    commit = str((ws if isinstance(ws, dict) else {}).get("commit") or "").strip().lower()
-    verdicts = []
-    for _, d in reports:
-        reviewed = str(d.get("reviewed_revision") or "").strip().lower()
-        same_commit = commit and reviewed and (commit.startswith(reviewed) or reviewed.startswith(commit))  # short or full id
-        if _is_review(d) and same_commit and d.get("task_id") == t.get("task_id") and d.get("order_id") == order["order_id"] \
-                and str(d.get("order_revision")) == str(order.get("order_revision")):
-            verdicts.append(d["verdict"])
+    commit = ws.get("commit") if isinstance(ws, dict) else None
+    verdicts = [d["verdict"] for _, d in reports
+                if _is_review(d) and d.get("task_id") == t.get("task_id") and d.get("order_id") == order["order_id"]
+                and str(d.get("order_revision")) == str(order.get("order_revision")) and _same_commit(d.get("reviewed_revision"), commit)]
     return next((x for x in verdicts if x != "PASS"), "PASS") if verdicts else None
 
 
@@ -605,32 +606,39 @@ def check_independent_review(name, t, orders, workflows, reports, rep):
     """ROLE-3 / ROLE-7 for one task record written under 2.5.11+ whose rollout_status left not_performed.
     Returns None when no independent review is due, else the number of violations."""
     rollout = t.get("rollout_status")
-    if rollout in (None, "not_performed"):
+    if rollout in (None, "not_performed") or not workflows:
         return None
     chosen = [w for wid, w in workflows.items() if wid == t.get("workflow_id") or all(t.get(k) == x for k, x in w["select_when"].items())]
+    if not chosen:
+        rep.error(f"{name}: rollout_status is {rollout!r} but mode, risk and workflow_id select no workflow, so the required review is unknown (WF-1, ROLE-3)")
+        return 1
     if not any("task-verifier" in w["base_worker_roles"] for w in chosen):
         return None
     issued = [(label, o) for label, o in orders if o.get("order_id")]
-    writers = [(label, o) for label, o in issued if o.get("purpose") in WRITE_PURPOSES]
-    reviews = _latest_revisions([(label, o) for label, o in issued if o.get("role_id") == "task-verifier" and o.get("purpose") == "independent_review"])
+    reviews = _current([(label, o) for label, o in issued if o.get("role_id") == "task-verifier" and o.get("purpose") == "independent_review"])
     if not reviews:
         rep.error(f"{name}: rollout_status is {rollout!r} but no task-verifier order with purpose independent_review was issued (ROLE-3)")
         return 1
-    unknown = [label for label, o in _latest_revisions(writers) if not _pane(o)]
+    unknown = [label for label, o in _current([(label, o) for label, o in issued if o.get("purpose") in WRITE_PURPOSES]) if not _pane(o)]
     if unknown:
         rep.error(f"{name}: write order(s) {unknown} have no pane_id, so the review cannot be shown to come from another session; record the pane, or remove an order that was never launched (ORDER-6, ORDER-9, ROLE-7)")
         return 1
-    writer_panes = {_pane(o) for _, o in writers}
-    independent = [(label, o) for label, o in reviews if _pane(o) and _pane(o) not in writer_panes]
-    if not independent:
-        rep.error(f"{name}: review order(s) {[label for label, _ in reviews]} have no pane_id, or the pane_id of an order that wrote the change; review needs its own session (ROLE-7)")
+    writer_panes = {_pane(o) for _, o in orders if o.get("purpose") in WRITE_PURPOSES}
+    dependent = [label for label, o in reviews if not _pane(o) or _pane(o) in writer_panes]
+    if dependent:
+        rep.error(f"{name}: review order(s) {dependent} have no pane_id, or the pane_id of an order that wrote the change; every review needs its own session (ROLE-7)")
         return 1
-    verdicts = [(label, _verdict(t, o, reports)) for label, o in independent]
-    pending = [label for label, x in verdicts if x is None]
+    advocates = {_pane(o) for _, o in orders if o.get("purpose") in ("planning", "technical_consultation")}
+    advocated = [label for label, o in reviews if _pane(o) in advocates]
+    if advocated:
+        rep.warning(f"{name}: review order(s) {advocated} ran in the pane of a planning or consultation order; a session that advocated the change does not review it (ROLE-7)")
+    verdicts = {label: _verdict(t, o, reports) for label, o in reviews}
+    pending = [label for label, x in verdicts.items() if x is None]
     if pending:
         rep.warning(f"{name}: rollout_status is {rollout!r} but no review report in .routing/evidence/ matches the order_revision and workspace.commit of review order(s) {pending} (ROLE-3, QUAL-9)")
-    elif verdicts[-1][1] != "PASS":
-        rep.warning(f"{name}: rollout_status is {rollout!r} but the last review, order {verdicts[-1][0]}, ended {verdicts[-1][1]} (ROLE-3)")
+    not_passed = {label: x for label, x in verdicts.items() if x not in (None, "PASS")}
+    if not_passed:
+        rep.warning(f"{name}: rollout_status is {rollout!r} but review order(s) ended {not_passed}; a re-review is the same order under the next order_revision (ROLE-3, ORDER-6)")
     return 0
 
 

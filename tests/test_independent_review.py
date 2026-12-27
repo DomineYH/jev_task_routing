@@ -6,6 +6,7 @@ import unittest
 from common import ROOT, TempProject, read_json
 
 CFG = read_json(ROOT / "jev_task_routing.json")
+C1, C2 = "abc1234", "def5678"
 
 
 def order(order_id, role, purpose, pane):
@@ -15,7 +16,7 @@ def order(order_id, role, purpose, pane):
     if purpose in ("implementation", "repair"):
         o["workspace"].update(location="worktree", worktree_path="/w/jev/T-1", branch="jev/T-1", base_ref="main")
     if purpose == "independent_review":
-        o["workspace"].update(location="detached_worktree", worktree_path="/w/T-1-rev", commit="abc")
+        o["workspace"].update(location="detached_worktree", worktree_path="/w/T-1-rev", commit=C1)
     return o
 
 
@@ -25,7 +26,7 @@ REVIEW = order("O-2", "task-verifier", "independent_review", "w1:p4")
 REPAIR = order("O-3", "implementer", "repair", "w1:p5")
 
 
-def review(order_id="O-2", revision=1, commit="abc", pane="w1:p4"):
+def review(order_id="O-2", revision=1, commit=C1, pane="w1:p4"):
     return {**REVIEW, "order_id": order_id, "order_revision": revision, "pane_id": pane, "workspace": {**REVIEW["workspace"], "commit": commit}}
 
 
@@ -45,7 +46,7 @@ class IndependentReview(TempProject):
         t["policy_version"] = version or t["policy_version"]
         self.write(".routing/tasks/T-1.json", json.dumps(t))
 
-    def report(self, verdict, order_id="O-2", revision=1, commit="abc"):
+    def report(self, verdict, order_id="O-2", revision=1, commit=C1):
         r = copy.deepcopy(CFG["templates"]["review_report"])
         finding = {"id": "F-1", "blocking": True, "claim": "x", "proof": {"kind": "run", "ref": "x"}}
         r.update(task_id="T-1", order_id=order_id, order_revision=revision, reviewed_revision=commit, verdict=verdict, findings=[finding] if verdict == "FAIL" else [])
@@ -113,21 +114,71 @@ class IndependentReview(TempProject):
         self.report("PASS")
         self.assert_warns("['O-2 r2']", BUILD, review(revision=2))
         self.assert_warns("['O-2 r2']", BUILD, REVIEW, review(revision=2))
-        self.assert_warns("['O-2 r1']", BUILD, review(commit="def"))
-        self.assert_warns("['O-4 r1']", BUILD, REVIEW, REPAIR, review("O-4", commit="def"))
+        self.assert_warns("['O-2 r1']", BUILD, review(commit=C2))
+        self.assert_warns("['O-4 r1']", BUILD, REVIEW, REPAIR, review("O-4", commit=C2))
 
-    def test_the_last_review_decides(self):
+    def test_an_independent_review_does_not_hide_another_one(self):
         self.report("PASS")
-        self.report("FAIL", "O-4", commit="def")
-        self.assert_warns("order O-4 r1, ended FAIL", BUILD, REVIEW, REPAIR, review("O-4", commit="def"))
-        self.report("PASS", "O-5", commit="fed")
-        self.record(BUILD, REVIEW, review("O-4", commit="def"), REPAIR, review("O-5", commit="fed"))
+        for pane in ("w1:p3", None):
+            for orders in ([REVIEW, review("O-4", pane=pane)], [review("O-4", pane=pane), REVIEW], [REVIEW, review(revision=2, pane=pane)]):
+                with self.subTest(pane=pane, orders=[(o["order_id"], o["order_revision"]) for o in orders]):
+                    self.record(BUILD, *orders)
+                    self.assert_fails("every review needs its own session")
+
+    def test_a_replaced_self_review_is_over(self):
+        self.report("PASS", revision=2)
+        self.record(BUILD, review(pane="w1:p3"), review(revision=2))
         self.assertEqual(self.verify(), (0, [], []))
 
-    def test_short_and_full_commit_ids_match(self):
-        self.report("PASS", commit="9eec76f")
-        self.record(BUILD, review(commit="9eec76f1f33546e7f4eaae0963f611de9ca4a2f2"))
-        self.assertEqual(self.verify(), (0, [], []))
+    def test_key_order_in_the_record_never_matters(self):
+        self.report("PASS")
+        self.report("FAIL", "O-10", commit=C2)
+        first, second = REVIEW, review("O-10", commit=C2)
+        for orders in ([first, second], [second, first]):
+            self.assert_warns("{'O-10 r1': 'FAIL'}", BUILD, *orders)
+        self.report("FAIL", revision=1, commit=C2)
+        self.report("PASS", revision=2, commit=C2)
+        old, new = review(commit=C2), review(revision=2, commit=C2)
+        for orders in ([old, new], [new, old]):
+            self.record(BUILD, *orders)
+            self.assertEqual(self.verify(), (0, [], []))
+
+    def test_revisions_that_cannot_be_ranked_all_count(self):
+        self.report("PASS", revision="b")
+        for orders in ([review(revision="a", pane="w1:p3"), review(revision="b")], [review(revision="b"), review(revision="a", pane="w1:p3")]):
+            self.record(BUILD, *orders)
+            self.assert_fails("['O-2 ra']")
+
+    def test_only_commit_ids_of_seven_or_more_characters_match(self):
+        full = "9eec76f1f33546e7f4eaae0963f611de9ca4a2f2"
+        for commit, reviewed, same in ((full, "9eec76f", True), ("9EEC76F", full, True), (full, "9eec76", False), (full, "9", False), ("main", "main", False),
+                                       ("feature-login", "feature", False)):
+            with self.subTest(commit=commit, reviewed=reviewed):
+                for old in (self.project / ".routing/evidence").glob("*.json"):
+                    old.unlink()
+                self.report("PASS", commit=reviewed)
+                self.record(BUILD, review(commit=commit))
+                code, fails, warns = self.verify()
+                self.assertEqual((code, fails, len(warns)), (0, [], 0 if same else 1), warns)
+
+    def test_a_pane_that_ever_wrote_the_change_cannot_review_it(self):
+        self.report("PASS")
+        for writer in ({**BUILD, "pane_id": "w1:p4"}, {**BUILD, "pane_id": "w1:p4", "order_id": None}):
+            with self.subTest(order_id=writer["order_id"]):
+                self.record(writer, {**BUILD, "order_revision": 2}, REVIEW)
+                self.assert_fails("every review needs its own session")
+
+    def test_warns_when_the_planner_or_advisor_reviews(self):
+        self.report("PASS")
+        self.assert_warns("planning or consultation", {**PLAN, "pane_id": "w1:p4"}, BUILD, REVIEW)
+
+    def test_fails_when_no_workflow_can_be_told(self):
+        self.record(BUILD)
+        path = self.project / ".routing/tasks/T-1.json"
+        t = json.loads(path.read_text(encoding="utf-8"))
+        t.update(mode=None, risk=None, workflow_id=None, route_confirmation=None)
+        path.write_text(json.dumps(t), encoding="utf-8")
+        self.assert_fails("select no workflow")
 
     def test_leaves_other_records_alone(self):
         for kw in ({"risk": "minor"}, {"rollout": "not_performed"}, {"version": "2.5.10-draft"}):
