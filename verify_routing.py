@@ -552,20 +552,56 @@ def check_route_confirmation(name, t, orders, rule, rep):
     return bad
 
 
-def _review_verdicts(routing):
-    """{(task_id, order_id): {verdict, ...}} from the review reports in .routing/evidence/."""
-    found = {}
+def load_reports(routing):
+    """[(file name, object)] for every readable JSON object in .routing/evidence/."""
+    found = []
     for f in sorted((routing / "evidence").glob("*.json")):
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
         except Exception:
             continue
-        if isinstance(d, dict) and isinstance(d.get("verdict"), str) and "findings" in d:
-            found.setdefault((str(d.get("task_id")), str(d.get("order_id"))), set()).add(d["verdict"])
+        if isinstance(d, dict):
+            found.append((f.name, d))
     return found
 
 
-def check_independent_review(name, t, orders, workflows, verdicts, rep):
+def _is_review(d):
+    return "verdict" in d and "findings" in d
+
+
+def _pane(order):
+    pane = order.get("pane_id")
+    return pane.strip() if isinstance(pane, str) else ""
+
+
+def _latest_revisions(orders):
+    """One (label, order) per order_id: the highest order_revision, in the order the host recorded them."""
+    def revision(o):
+        r = str(o.get("order_revision"))
+        return int(r) if r.isdigit() else 0
+    latest = {}
+    for label, o in orders:
+        if o["order_id"] not in latest or revision(o) >= revision(latest[o["order_id"]][1]):
+            latest.pop(o["order_id"], None)
+            latest[o["order_id"]] = (label, o)
+    return list(latest.values())
+
+
+def _verdict(t, order, reports):
+    """Verdict of the reports for exactly this order revision and commit; None when there is no such report."""
+    ws = order.get("workspace")
+    commit = str((ws if isinstance(ws, dict) else {}).get("commit") or "").strip().lower()
+    verdicts = []
+    for _, d in reports:
+        reviewed = str(d.get("reviewed_revision") or "").strip().lower()
+        same_commit = commit and reviewed and (commit.startswith(reviewed) or reviewed.startswith(commit))  # short or full id
+        if _is_review(d) and same_commit and d.get("task_id") == t.get("task_id") and d.get("order_id") == order["order_id"] \
+                and str(d.get("order_revision")) == str(order.get("order_revision")):
+            verdicts.append(d["verdict"])
+    return next((x for x in verdicts if x != "PASS"), "PASS") if verdicts else None
+
+
+def check_independent_review(name, t, orders, workflows, reports, rep):
     """ROLE-3 / ROLE-7 for one task record written under 2.5.11+ whose rollout_status left not_performed.
     Returns None when no independent review is due, else the number of violations."""
     rollout = t.get("rollout_status")
@@ -575,22 +611,30 @@ def check_independent_review(name, t, orders, workflows, verdicts, rep):
     if not any("task-verifier" in w["base_worker_roles"] for w in chosen):
         return None
     issued = [(label, o) for label, o in orders if o.get("order_id")]
-    reviews = [(label, o) for label, o in issued if o.get("role_id") == "task-verifier" and o.get("purpose") == "independent_review"]
+    writers = [(label, o) for label, o in issued if o.get("purpose") in WRITE_PURPOSES]
+    reviews = _latest_revisions([(label, o) for label, o in issued if o.get("role_id") == "task-verifier" and o.get("purpose") == "independent_review"])
     if not reviews:
         rep.error(f"{name}: rollout_status is {rollout!r} but no task-verifier order with purpose independent_review was issued (ROLE-3)")
         return 1
-    writer_panes = {o["pane_id"] for _, o in issued if o.get("purpose") in WRITE_PURPOSES and o.get("pane_id")}
-    independent = [o for _, o in reviews if o.get("pane_id") and o["pane_id"] not in writer_panes]
+    unknown = [label for label, o in _latest_revisions(writers) if not _pane(o)]
+    if unknown:
+        rep.error(f"{name}: write order(s) {unknown} have no pane_id, so the review cannot be shown to come from another session; record the pane, or remove an order that was never launched (ORDER-6, ORDER-9, ROLE-7)")
+        return 1
+    writer_panes = {_pane(o) for _, o in writers}
+    independent = [(label, o) for label, o in reviews if _pane(o) and _pane(o) not in writer_panes]
     if not independent:
         rep.error(f"{name}: review order(s) {[label for label, _ in reviews]} have no pane_id, or the pane_id of an order that wrote the change; review needs its own session (ROLE-7)")
         return 1
-    seen = set().union(*(verdicts.get((str(t.get("task_id")), str(o["order_id"])), set()) for o in independent))
-    if "PASS" not in seen and (seen or rollout == "ready_to_merge"):
-        rep.warning(f"{name}: rollout_status is {rollout!r} but .routing/evidence/ holds no PASS review report for order(s) {[o['order_id'] for o in independent]} (ROLE-3)")
+    verdicts = [(label, _verdict(t, o, reports)) for label, o in independent]
+    pending = [label for label, x in verdicts if x is None]
+    if pending:
+        rep.warning(f"{name}: rollout_status is {rollout!r} but no review report in .routing/evidence/ matches the order_revision and workspace.commit of review order(s) {pending} (ROLE-3, QUAL-9)")
+    elif verdicts[-1][1] != "PASS":
+        rep.warning(f"{name}: rollout_status is {rollout!r} but the last review, order {verdicts[-1][0]}, ended {verdicts[-1][1]} (ROLE-3)")
     return 0
 
 
-def check_task_records(routing, rep, schema=None, models=None, cfg=None):
+def check_task_records(routing, rep, schema=None, models=None, cfg=None, reports=()):
     """Surface EVID-7 / ORDER-9 violations in recorded tasks without ever crashing on a malformed record."""
     recs = sorted((routing / "tasks").glob("*.json"))
     if not recs:
@@ -610,7 +654,6 @@ def check_task_records(routing, rep, schema=None, models=None, cfg=None):
     loc_checked = 0
     conf_rule = (cfg or {}).get("delegation", {}).get("route_confirmation")
     workflows = (cfg or {}).get("workflows", {})
-    verdicts = _review_verdicts(routing)
     reviewed = 0
     for r in recs:
         try:
@@ -653,7 +696,7 @@ def check_task_records(routing, rep, schema=None, models=None, cfg=None):
             if conf_rule and _version_at_least(t.get("policy_version"), (2, 5, 10)):
                 violations += check_route_confirmation(r.name, t, [(lb, o) for lb, o in _iter_orders(items) if o is not None], conf_rule, rep)
             if _version_at_least(t.get("policy_version"), (2, 5, 11)):
-                n = check_independent_review(r.name, t, [(lb, o) for lb, o in _iter_orders(items) if o is not None], workflows, verdicts, rep)
+                n = check_independent_review(r.name, t, [(lb, o) for lb, o in _iter_orders(items) if o is not None], workflows, reports, rep)
                 reviewed += n is not None
                 violations += n or 0
             # MODEL-6: an automatic switch may only land on a declared candidate
@@ -733,7 +776,7 @@ def check_task_records(routing, rep, schema=None, models=None, cfg=None):
         rep.ok(line)
 
 
-def check_reports(routing, rep, schema=None):
+def check_reports(reports, rep, schema=None):
     """QUAL-9 / ROLE-8: reports under .routing/evidence/ that look like a review or a consultation must match their contract."""
     if not schema:
         return
@@ -742,24 +785,18 @@ def check_reports(routing, rep, schema=None):
     except ImportError:
         return
     defs = schema.get("$defs", {})
-    kinds = (("review report", "reviewReport", lambda d: "verdict" in d and "findings" in d, "QUAL-9"),
+    kinds = (("review report", "reviewReport", _is_review, "QUAL-9"),
              ("consultation record", "consultationRecord", lambda d: "decision_question" in d and "recommendation" in d, "ROLE-8"))
     counts = {k[0]: 0 for k in kinds}
     bad = 0
-    for f in sorted((routing / "evidence").glob("*.json")):
-        try:
-            d = json.loads(f.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if not isinstance(d, dict):
-            continue
+    for name, d in reports:
         for label, key, match, rule in kinds:
             if key in defs and match(d):
                 counts[label] += 1
                 errs = sorted(Draft202012Validator({"$ref": f"#/$defs/{key}", "$defs": defs}).iter_errors(d), key=lambda e: list(e.path))
                 if errs:
                     bad += 1
-                    rep.error(f"evidence/{f.name}: {label} violates its contract ({rule}; {len(errs)} error(s))")
+                    rep.error(f"evidence/{name}: {label} violates its contract ({rule}; {len(errs)} error(s))")
                     for e in errs[:3]:
                         print("         - /" + "/".join(map(str, e.path)) + ": " + e.message[:140])
     if not bad:
@@ -917,8 +954,9 @@ def main():
     print("[5/9] agent instructions")
     check_agent_block(project, rep)
     print("[6/9] task records and reports (EVID-7 / ORDER-9 / ORDER-11..13 / ROLE-9 / QUAL-9 / MODEL-6)")
-    check_task_records(routing, rep, schema, models, cfg)
-    check_reports(routing, rep, schema)
+    reports = load_reports(routing)
+    check_task_records(routing, rep, schema, models, cfg, reports)
+    check_reports(reports, rep, schema)
     print("[7/9] ORDER-9 guard hook")
     check_hook(project, routing, rep)
     print("[8/9] install record")

@@ -85,7 +85,7 @@ python3 .routing/verify_routing.py --ping     # + Jev 엔드포인트 스모크 
 | cross references | 워크플로→스테이지·역할 참조, Jev 14문항, JSON이 참조한 규칙 ID가 정책 문서에 정의됨, trusted flag마다 소비 규칙 존재, inspector/researcher·advisor 트리거 비어 있지 않음, playbook 선택 대상과 QUAL 규칙 참조 유효, playbook 파일 형식(frontmatter·id·단계 수와 길이·규칙 ID), Jev 예산 | FAIL |
 | agent instructions | CLAUDE.md 또는 AGENTS.md에 라우팅 블록 존재 | FAIL |
 | ORDER-9 guard hook | Claude Code 프로젝트면 user/project/local 중 한 곳에 훅 등록 여부, `hooks.json` mode 유효성 | WARN/FAIL |
-| task records | 기록된 과제마다 발동한 inspector/researcher 트리거(EVID-7)와 advisor 트리거(ROLE-9)에 지시서 또는 skip 기록이 있는지. `.routing/evidence/`의 검토 보고서에 증명 없는 차단 지적이 있는지(QUAL-9). advisor 사용 현황 한 줄 요약. v2.5.10 이후 기록은 확인 없이 발행된 지시서, 호스트가 확인 없이 보낸 minor, 확인값과 다른 기록(ORDER-13)도 검사하고 확인·수정 횟수를 출력. v2.5.11 이후 기록은 병합 준비 이상인데 독립 검토가 없는 standard·high·emergency 과제(ROLE-3, ROLE-7)도 검사 | FAIL/WARN |
+| task records | 기록된 과제마다 발동한 inspector/researcher 트리거(EVID-7)와 advisor 트리거(ROLE-9)에 지시서 또는 skip 기록이 있는지. `.routing/evidence/`의 검토 보고서에 증명 없는 차단 지적이 있는지(QUAL-9). advisor 사용 현황 한 줄 요약. v2.5.10 이후 기록은 확인 없이 발행된 지시서, 호스트가 확인 없이 보낸 minor, 확인값과 다른 기록(ORDER-13)도 검사하고 확인·수정 횟수를 출력. v2.5.11 이후 기록은 병합 준비 이상인데 독립 검토가 없거나, 지금 지시서의 revision·커밋에 맞는 PASS 보고서가 없는 standard·high·emergency 과제(ROLE-3, ROLE-7)도 검사 | FAIL/WARN |
 | install record | INSTALLED.json 버전 = 설정 버전 | WARN |
 | environment | `TYPESAFE_API_KEY` 설정 여부 | WARN |
 | ping (옵션) | 엔드포인트 도달·인증 확인, `response.model`이 고정 버전과 같은지 | FAIL/WARN |
@@ -411,5 +411,7 @@ bash /tmp/jtr/init_routing.sh --source /tmp/jtr
 | `[FAIL] ... issued without a route_confirmation record` | 호스트가 경로 확인을 건너뜀(ORDER-13). 확인받은 값을 `route_confirmation`에 적고, 지시 블록이 v2.5.10 이상인지 확인 |
 | `[FAIL] ... no task-verifier order with purpose independent_review was issued` | 독립 검토 없이 병합 단계로 넘어간 과제(ROLE-3). 변경을 쓰지 않은 pane에서 검토 지시서를 발행하고, 결과를 반영한 뒤 병합 |
 | `[FAIL] ... review needs its own session` | 검토 지시서의 `pane_id`가 비었거나, 변경을 쓴 pane과 같음(ROLE-7). 새 pane에서 다시 검토하거나, 기록이 빠졌으면 실제 `pane_id`를 채움 |
+| `[FAIL] ... write order(s) ... have no pane_id` | 변경을 쓴 pane을 몰라 검토가 다른 세션인지 확인할 수 없음. 실제 `pane_id`를 채움. 띄우기 전에 취소한 지시서면 `role_work_items`에서 지우고 `coordinator_decisions`에 적음(ORDER-6) |
+| `[WARN] ... no review report ... matches the order_revision and workspace.commit` | 검토 보고서가 없거나, 이전 revision·다른 커밋의 보고서임. 지금 지시서대로 검토를 마치고 `order_revision`과 `reviewed_revision`(= 지시서의 `workspace.commit`)을 맞춤 |
 | 20건을 채웠는데 계속 CONFIRM | `confirm_status.py`로 횟수 확인. 수정이 있었거나, Jev 모델·문항·임계값이 바뀌어 `classifier`가 달라졌거나, minor 과제임(항상 확인) |
 | 잘못된 하네스에 블록이 들어감 | 해당 파일에서 마커 블록을 지우고 `--harness`로 재실행 |

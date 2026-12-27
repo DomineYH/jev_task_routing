@@ -3880,7 +3880,8 @@
           ]
         },
         "reviewed_revision": {
-          "$ref": "#/$defs/nullableString"
+          "$ref": "#/$defs/nullableString",
+          "description": "The commit that was reviewed: the order's workspace.commit."
         },
         "verdict": {
           "enum": [
