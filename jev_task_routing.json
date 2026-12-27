@@ -1,45 +1,9 @@
 {
   "$schema": "./jev_task_routing.schema.json",
-  "version": "2.5.10-draft",
+  "version": "2.5.11-draft",
   "policy_doc": "ROUTING_POLICY.md",
   "purpose": "Route development work through the smallest adequate workflow using Jev for semantic classification, the current host coordinator for all task authority, and bounded worker assignments for execution.",
   "nature": "policy configuration; not a runtime enforcement implementation (see ENF-* in policy_doc)",
-  "provenance": {
-    "derived_from_version": "2.4.0",
-    "source_file": "jev_task_routing_v2.4.0.json",
-    "source_sha256": "568166e24b04023924df1cc82d74d741f9acfe80552103b45f7e2b953ec75a87",
-    "restructured_on": "2026-11-03",
-    "patched_on": "2026-11-03",
-    "verbatim_sections": [
-      "jev.questions",
-      "decision.thresholds",
-      "models.json#/roles (harness,model,effort)",
-      "workflows.*.{select_when,base_worker_roles,stages}",
-      "enums (where present in source)",
-      "templates.{evidence_packet,work_order,worker_question,task_record}"
-    ],
-    "semantic_changes": [
-      "trusted flags needs_documentation, require_independent_review, needs_post_deployment_verification now have consumption rules",
-      "inherited_risk_floor has a slot in templates.request and templates.task_record",
-      "new docs modifier (consumer of needs_documentation)",
-      "minor workflow gains a conditional independent_review_and_ci stage when require_independent_review==true",
-      "migration.restored_configurable_roles removed (vestigial); replaced by provenance + policy_doc changelog",
-      "2.5.1: max_semantic_calls_per_task_revision 2 -> 5; evidence orders never consume it",
-      "2.5.1: new evidence_orders section with positive inspector/researcher triggers, host self-inspection cap, mandatory skip record, order defaults, output contracts, tool preflight",
-      "2.5.1: evidence_packet gains external_contracts and the repo:/external: unknowns convention; task_record gains evidence_orders_evaluated",
-      "2.5.1: config file renamed to version-agnostic jev_task_routing.json",
-      "2.5.2: model settings (roles harness/model/effort, defaults, router connection, profiles, adapters) moved to models.json; policy roles reference it",
-      "2.5.5: launch channel fixed to herdr_pane for every delegated role (ORDER-9); work_order gains launch_channel/pane_id; models.json adapters gain launch_channels and a claude entry",
-      "2.5.4: modifiers ui_ux/database/security/api_integration also activate on their task_type (MOD-1); CLS-7b analysis x delivery -> NEEDS_CONTEXT; change_kind gains test_only",
-      "2.5.6: advisor gets positive triggers ADV-1..5, order defaults, an output contract, a mandatory skip record and task_record.consultations_evaluated (ROLE-8, ROLE-9, ORDER-10); needs_specialist becomes a consultation trigger; review and consultation orders may name one report path under .routing/evidence/",
-      "2.5.6: new code_quality and playbooks sections (QUAL-1..11), templates.worker_report and templates.review_report, work_order.playbook_ref/design_note_ref, task_record.playbook_id/design_note; stage summaries updated; no new stage, role or Jev question",
-      "2.5.3: document precedence (AUTH-7), host never writes product code (AUTH-1), delegation.liveness with heartbeat/exit-without-report handling (ORDER-8), independence wording 'different model preferred, not sufficient' (ROLE-7), minimal-worker rule scoped to implementation workers (WF-2)",
-      "2.5.7: playbook steps, report evidence and notes move to playbooks/<id>.md (Markdown + frontmatter), installed to .routing/playbooks/; playbooks.catalog keeps only id -> path; task_record gains playbook_sha256; modifiers gain five checks from the former per-type notes; no stage, role, workflow, threshold or Jev question changed",
-      "2.5.9: work location (ORDER-11) and Herdr pane grouping (ORDER-12): delegation.work_location and delegation.herdr_layout; work_order.workspace becomes an object and gains herdr_tab_id; task_record gains group_id and herdr_tab_id; enums.work_location; no stage, role, workflow, threshold, model setting or Jev question changed",
-      "2.5.8: quota fallback (MODEL-6): models.json gains fallback chains per role and adapters.*.quota_scope; model_routing.fallback states signals, skip rules, relaunch and records; task_record gains quota_exhaustions and model_fallbacks; no stage, role, workflow, threshold or Jev question changed",
-      "2.5.10: decision.evaluation fixes how decision.rules combine (a high set by CLS-2/2b is never overwritten, CLS-2c applied last, status priority); shadow mode replaced by route confirmation (ORDER-13): delegation.route_confirmation, task_record.route_confirmation, confirm_status.py; thresholds and Jev questions unchanged"
-    ]
-  },
   "precedence": {
     "description": "When instruction sources disagree, the earlier entry wins (AUTH-7).",
     "order": [
@@ -266,7 +230,7 @@
     "researcher": {
       "settings": "models.json#/roles/researcher",
       "mission": "Resolve a specific external API/dependency/platform fact from official sources; return a fixed-format fact record with source URL.",
-      "target_access": "none",
+      "target_access": "read_only",
       "may_write": [
         "evidence_report"
       ],
@@ -898,22 +862,22 @@
       "needs_documentation": {
         "type": "boolean|null",
         "effect": "modifier",
-        "note": "true -> docs modifier (MOD-1); NEW consumption rule in 2.5.0"
+        "note": "true -> docs modifier (MOD-1)"
       },
       "needs_specialist": {
         "type": "boolean|null",
         "effect": "consultation_trigger",
-        "note": "true -> advisor trigger ADV-5: the host writes a decision_question or records a skip (ROLE-9); never supplies consent or assigns planner; 2.5.6: was a hint consumed nowhere"
+        "note": "true -> advisor trigger ADV-5: the host writes a decision_question or records a skip (ROLE-9); never supplies consent or assigns planner"
       },
       "needs_post_deployment_verification": {
         "type": "boolean|null",
         "effect": "post_deploy_schedule",
-        "note": "true AND deployment_requested AND deploy authorized -> tester post_deployment_check item (VER-8); NEW consumption rule in 2.5.0"
+        "note": "true AND deployment_requested AND deploy authorized -> tester post_deployment_check item (VER-8)"
       },
       "require_independent_review": {
         "type": "boolean|null",
         "effect": "review_floor",
-        "note": "true -> add independent_review_and_ci to minor; task-verifier candidate (WF-3); NEW consumption rule in 2.5.0"
+        "note": "true -> add independent_review_and_ci to minor; task-verifier candidate (WF-3)"
       }
     },
     "trusted_flag_semantics": {
@@ -1007,7 +971,6 @@
     ],
     "budgets": {
       "max_semantic_calls_per_task_revision": 5,
-      "max_semantic_calls_note": "raised from 2 (v2.4.0) to 5 in v2.5.1: initial call + up to 4 reevaluations after evidence changes (CLS-11)",
       "max_automatic_repair_cycles": 2,
       "advisor_consultations_per_question": 1,
       "evidence_orders_consume_jev_budget": false,
@@ -2368,7 +2331,7 @@
       "task_id": null,
       "revision": null,
       "state_digest": null,
-      "policy_version": "2.5.10-draft",
+      "policy_version": "2.5.11-draft",
       "router_requested_model": null,
       "router_actual_model": null,
       "status": null,
@@ -2489,33 +2452,6 @@
     "rule_refs": [
       "VAL-1",
       "VAL-2"
-    ]
-  },
-  "sources": {
-    "checked_on": "2026-10-02",
-    "official_docs": [
-      "https://docs.typesafe.ai/introduction",
-      "https://docs.typesafe.ai/introduction/coding-agents",
-      "https://docs.typesafe.ai/cookbooks",
-      "https://docs.typesafe.ai/api",
-      "https://docs.typesafe.ai/concepts/how-to-build-with-system-one",
-      "https://docs.typesafe.ai/confidence",
-      "https://docs.typesafe.ai/concepts/state",
-      "https://docs.typesafe.ai/patterns/intent-routing",
-      "https://docs.typesafe.ai/cookbooks/function_calling",
-      "https://docs.typesafe.ai/cookbooks/skill_suggestion",
-      "https://docs.typesafe.ai/models",
-      "https://docs.typesafe.ai/model-jaggedness/jev-1.13"
-    ],
-    "adapted_from": [
-      {
-        "name": "pstack (cursor/plugins)",
-        "url": "https://github.com/cursor/plugins/tree/main/pstack",
-        "revision": "005d8f6",
-        "license": "MIT",
-        "used_for": "code_quality, playbooks, advisor triggers and output contract",
-        "checked_on": "2026-11-24"
-      }
     ]
   }
 }

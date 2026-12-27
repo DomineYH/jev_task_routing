@@ -1,10 +1,9 @@
-## Task routing (jev_task_routing v2.5.10-draft)
-- Started with a work order (`order_id`, `role_id`)? Then you are a worker: follow that order only (ENF-7).
-- Policy (rule IDs): `.routing/ROUTING_POLICY.md` · Config: `.routing/jev_task_routing.json` · Models: `.routing/models.json` · Playbooks: `.routing/playbooks/<id>.md`; project examples: `examples/herdr/`
-- You are the host (AUTH-1). Never spawn a worker without an issued work order (ORDER-1).
-- Before the first Jev call, build an evidence packet (EVID-1..5) and write .routing/tasks/<id>.json.
-- Router env: TYPESAFE_API_KEY. Jev questions = config.jev.questions, all 14 in one call (CLS-1).
-- After routing: take the playbook id from `playbooks.select`, read `.routing/playbooks/<id>.md` and record its sha256 in `task_record.playbook_sha256` (QUAL-1); write the design_note (QUAL-2); evaluate advisor triggers ADV-1..5 and issue a consultation or record a skip (ROLE-9).
-- Before the first planner/implementer order: `confirm_status.py --risk <risk>`; on CONFIRM show the route and wait for the user (ORDER-13).
-- Worker out of usage/quota: switch only to the next `models.json#/fallback` candidate (`resolve_models.py --exhausted`), new pane, new order revision; record it (MODEL-6).
-- Writers work in their own worktree and branch (`jev/<task_id>-<slug>`), reviewers in a detached worktree at the fixed commit, read-only roles in the host checkout (ORDER-11); every order of one task opens in that task's Herdr tab (ORDER-12).
+# jev_task_routing (source repository)
+
+This repository holds the routing policy that `init_routing.sh` installs into other projects. It is not an installed project: there is no `.routing/` here, so do not act as the routing host and do not look for work orders. `AGENTS_ROUTING.md` is text for those projects, not instructions for this one.
+
+- **Where a change goes.** Behavior: `ROUTING_POLICY.md`. Numbers, enums, templates: `jev_task_routing.json` and its schema, edited by hand. Models: `models.json`. Playbooks: `playbooks/<id>.md`. The always-loaded host summary: `AGENTS_ROUTING.md`, which `examples/herdr/AGENTS.md` must contain verbatim. How to run Herdr: `examples/herdr/herdr_orchestrator.md`.
+- **History** goes to `CHANGELOG.md` only.
+- **Version.** `version` and `templates.task_record.policy_version` in the JSON and the first lines of `ROUTING_POLICY.md` and `AGENTS_ROUTING.md` carry the same version.
+- **Tests:** `python3 -m unittest discover -s tests` (needs `jsonschema`).
+- Changing `decision.rules`, `decision.evaluation`, `decision.thresholds`, `jev.questions` or the router model restarts every project's route-confirmation count (`confirm_status.py`, ORDER-13).

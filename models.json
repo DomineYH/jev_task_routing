@@ -175,7 +175,7 @@
         "herdr_pane"
       ],
       "quota_scope": "harness",
-      "notes": "'max' used by tester in shipped settings; confirm the adapter accepts it; must be started in its TUI"
+      "notes": "no shipped role uses this harness; verify effort strings against the installed adapter; must be started in its TUI"
     },
     "claude": {
       "efforts": [

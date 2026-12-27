@@ -77,9 +77,10 @@ class HostBlock(unittest.TestCase):
     def test_one_version_everywhere(self):
         cfg = read_json(ROOT / "jev_task_routing.json")
         self.assertEqual(cfg["templates"]["task_record"]["policy_version"], cfg["version"])
-        for name in ("AGENTS_ROUTING.md", "AGENTS.md", "ROUTING_POLICY.md"):
+        for name in ("AGENTS_ROUTING.md", "ROUTING_POLICY.md"):
             head = "\n".join((ROOT / name).read_text(encoding="utf-8").splitlines()[:2])
             self.assertIn("v" + cfg["version"], head, name)
+        self.assertIn(f"\n## v{cfg['version']} ", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
