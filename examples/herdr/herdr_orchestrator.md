@@ -83,8 +83,16 @@ herdr agent read o-7-r1 --source recent-unwrapped --lines 120                   
 | `idle` · `done` | 입력을 받을 수 있다. 완료의 증거는 아니다(agy는 뒤에서 작업이 돌아도 `idle`일 수 있다) | 지금 지시서의 보고서(§5)가 있으면 결과가 제출된 것이고, `status` 칸이 있으면 그 값을 따른다. 없으면 화면에서 질문이나 BLOCKED를 찾는다. 그것도 없고 도는 작업도 없으면 보고서를 한 번 요청하고, 그래도 없으면 BLOCKED로 기록한다 |
 | `blocked` · `agent_blocked` | 화면에 승인·질문 창이 떠 있다. 지시서의 BLOCKED(진행 불가)가 아니다 | **항상 사용자에게 묻는다.** 창의 내용을 보여 주고, 받은 답만 `herdr agent send-keys`로 누른다 |
 | `unknown` | Herdr가 상태를 판단하지 못했다 | 완료로 보지 않는다. `agent read`와 `herdr agent explain`으로 확인한다 |
-| `timeout` | 신호 없이 시간이 지났다 | `herdr agent get`으로 실행 중인지, 종료됐는지 확인한다. 두 번 연속 무응답이면 BLOCKED로 기록하고 재발행하거나 사용자에게 올린다 |
+| `timeout` | 신호 없이 시간이 지났다 | `herdr agent get`으로 실행 중인지, 종료됐는지 확인하고 지난 확인 뒤의 진척을 본다(아래). 있으면 `agent wait`로 계속 기다린다. 두 번 연속 없으면 BLOCKED로 기록하고 재발행하거나 사용자에게 올린다 |
 | `agent_not_running` · `agent_not_found` | 워커가 종료됐다 | 보고서가 없으면 **결과를 제출한 것이 아니다.** 남은 산출물은 진단 목적으로만 보고 새 revision으로 재발행한다(AUTH-5) |
+
+- **진척**은 지난 확인(처음이면 띄운 때) 뒤에 생긴 새 출력, 파일 변경, 커밋이다. 아래 결과를 지난번 것과 비교한다. 새 메시지·도구 호출·명령 출력은 진척이고, 스피너·경과 시간·토큰 수만 바뀐 화면은 아니다. 커밋도 파일 변경도 없는 읽기 전용 역할은 화면만 본다.
+
+```bash
+herdr agent read o-7-r1 --source visible
+git -C <worktree> log --oneline -1    # 작성자만: 커밋
+git --no-optional-locks -C <worktree> status --short; git --no-optional-locks -C <worktree> diff --stat HEAD    # 작성자만: 파일 변경
+```
 
 - pane에 사용량·쿼터 한도 메시지(usage limit, quota exceeded, 429 등)가 보이면 heartbeat를 기다리지 않고 MODEL-6을 따른다.
   1. pane에서 직접 확인해 `task_record.quota_exhaustions`에 적는다. 15분 안에 풀린다고 나오면 기다렸다가 같은 설정으로 한 번 다시 띄운다.

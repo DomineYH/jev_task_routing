@@ -2,9 +2,11 @@
 
 `ROUTING_POLICY.md`의 부록 A·B, `README.md`의 버전 설명과 버전별 업데이트 안내, `jev_task_routing.json`의 `provenance`·`sources`에 나뉘어 있던 이력을 v2.5.11에서 이 파일로 모았습니다. 버전마다 앞의 한국어는 요약이고 뒤의 영어는 상세입니다. 프로젝트에는 설치되지 않습니다.
 
-## 2026-12-29 — Herdr 운용 문서 보완 (정책은 v2.5.11-draft 그대로)
+## v2.5.12-draft (2026-12-29) — 일하는 워커는 무응답으로 세지 않음, Herdr 운용 문서 보완
 
-`examples/herdr/herdr_orchestrator.md`를 정책과 Herdr 0.9.5 문서에 대조해 고쳤습니다.
+- **무응답 기준(ORDER-8).** 신호 없이 600,000 ms가 두 번 지나면 일하는 중인 워커도 BLOCKED였습니다. 이제 지난 확인 뒤로 새 출력, 파일 변경, 커밋이 하나라도 있으면 계속 기다리고 횟수를 다시 셉니다. 두 번 연속 진척이 없을 때만 BLOCKED입니다. 600,000 ms와 2회는 그대로입니다.
+
+아래는 `examples/herdr/herdr_orchestrator.md`를 정책과 Herdr 0.9.5 문서에 대조해 고친 것입니다.
 
 - **워커 명령(§1-3).** 자리를 만드는 명령만 있던 문서에 띄우기·보내기·기다리기·읽기·닫기 명령을 넣었습니다.
 - **상태와 신호(§4).** Herdr의 상태·오류를 지시서의 신호와 구분하는 표. Herdr의 `blocked`는 화면에 승인·질문 창이 떴다는 뜻이고, 항상 사용자에게 묻습니다.
@@ -13,7 +15,7 @@
 - **작성자 worktree.** `git fetch`와 `--no-track`을 더했습니다. 최신 기본 브랜치에서 시작하고, 새 브랜치가 `origin/main`을 추적하지 않습니다.
 - **정책과 맞춤.** advisor 트리거는 ADV-1~5 모두(ROLE-9), playbook과 `design_note`는 해당할 때만(QUAL-11), 통합 worktree는 스트림이 둘 이상일 때만(ORDER-11), 병합 전 검증기 실행(ROLE-3). 되풀이하던 문장은 뺐습니다.
 
-업데이트: `init_routing.sh`를 다시 실행하면 `.routing/herdr_orchestrator.md`가 바뀝니다. 정책, JSON, 모델 설정, 지시 블록, Jev 문항은 변경 없음.
+업데이트: `init_routing.sh`를 다시 실행하면 정책, 지시 블록, `.routing/herdr_orchestrator.md`가 바뀝니다. JSON은 버전만 바뀌고, 모델 설정·결정 규칙·임계값·Jev 문항은 변경 없음. `confirm_status.py`의 분류기 번호가 같아 확인 횟수가 이어집니다.
 
 ## v2.5.11-draft (2026-12-26) — 이력·사본 정리, 독립 검토 검사
 
