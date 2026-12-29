@@ -304,7 +304,7 @@ pstack에서 일부러 가져오지 않은 것: 후보 병렬 실행(`arena`)과
 
 쓰는 워커는 하나여도 자기 worktree와 브랜치에서 일하고, 검토자는 고정 커밋을 따로 체크아웃해 보며, 읽기 전용 역할은 호스트 체크아웃에서 일합니다. 저장소 하나가 Herdr workspace 하나, 과제 하나가 tab 하나입니다. 여러 과제를 한 tab에 묶고 싶으면 호스트에게 "같은 그룹"이라고 말하세요.
 
-지시서별 위치·브랜치 표와 `git worktree`·`herdr` 명령은 [`examples/herdr/herdr_orchestrator.md`](examples/herdr/herdr_orchestrator.md) §1-1, §1-2에 있습니다.
+지시서별 위치·브랜치 표와 `git worktree`·`herdr` 명령은 [`examples/herdr/herdr_orchestrator.md`](examples/herdr/herdr_orchestrator.md) §1-1~§1-3에 있습니다.
 
 ## 확인 모드 (ORDER-13)
 

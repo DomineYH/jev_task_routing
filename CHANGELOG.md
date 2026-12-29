@@ -2,6 +2,19 @@
 
 `ROUTING_POLICY.md`의 부록 A·B, `README.md`의 버전 설명과 버전별 업데이트 안내, `jev_task_routing.json`의 `provenance`·`sources`에 나뉘어 있던 이력을 v2.5.11에서 이 파일로 모았습니다. 버전마다 앞의 한국어는 요약이고 뒤의 영어는 상세입니다. 프로젝트에는 설치되지 않습니다.
 
+## 2026-12-29 — Herdr 운용 문서 보완 (정책은 v2.5.11-draft 그대로)
+
+`examples/herdr/herdr_orchestrator.md`를 정책과 Herdr 0.9.5 문서에 대조해 고쳤습니다.
+
+- **워커 명령(§1-3).** 자리를 만드는 명령만 있던 문서에 띄우기·보내기·기다리기·읽기·닫기 명령을 넣었습니다.
+- **상태와 신호(§4).** Herdr의 상태·오류를 지시서의 신호와 구분하는 표. Herdr의 `blocked`는 화면에 승인·질문 창이 떴다는 뜻이고, 항상 사용자에게 묻습니다.
+- **재검토.** 있던 검토 worktree를 새 커밋으로 옮기고, `order_revision`·`reviewed_revision`이 지금 지시서와 같은 보고서만 새 결과로 봅니다. 앞의 명령은 재검토 때 `already exists`로 실패했습니다.
+- **사용량 소진(MODEL-6).** 빠져 있던 15분 대기, `--author`, 프롬프트로 지정한 역할, 전환 두 번 제한, `model_fallbacks` 기록을 넣었습니다.
+- **작성자 worktree.** `git fetch`와 `--no-track`을 더했습니다. 최신 기본 브랜치에서 시작하고, 새 브랜치가 `origin/main`을 추적하지 않습니다.
+- **정책과 맞춤.** advisor 트리거는 ADV-1~5 모두(ROLE-9), playbook과 `design_note`는 해당할 때만(QUAL-11), 통합 worktree는 스트림이 둘 이상일 때만(ORDER-11), 병합 전 검증기 실행(ROLE-3). 되풀이하던 문장은 뺐습니다.
+
+업데이트: `init_routing.sh`를 다시 실행하면 `.routing/herdr_orchestrator.md`가 바뀝니다. 정책, JSON, 모델 설정, 지시 블록, Jev 문항은 변경 없음.
+
 ## v2.5.11-draft (2026-12-26) — 이력·사본 정리, 독립 검토 검사
 
 - **독립 검토 검사 (ROLE-3, ROLE-7).** `verify_routing.py`가 `rollout_status`가 `ready_to_merge` 이상인 standard·high·emergency 기록에서 task-verifier의 검토 지시서가 없거나, 검토 지시서 가운데 하나라도 변경을 쓴 pane에서 돌았거나, 검토·쓰기 지시서의 `pane_id`가 비어 있거나, 고른 워크플로를 알 수 없으면 FAIL을 냅니다. 검토 지시서마다 `order_revision`·`workspace.commit`에 맞는 PASS 보고서가 없거나, 계획·자문을 한 pane이 검토했으면 WARN입니다. 재검토는 같은 지시서의 다음 `order_revision`으로 냅니다(ROLE-3). 띄우기 전에 취소한 지시서는 `role_work_items`에서 지웁니다(ORDER-6). 지시 블록은 병합 전에 검증기를 돌리라고 적고, Herdr 문서는 독립 검토가 필수인 과제를 밝힙니다.
