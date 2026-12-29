@@ -350,6 +350,7 @@
       ],
       "heartbeat_interval_ms": 600000,
       "silent_checks_before_blocked": 2,
+      "checks_before_asking_user": 6,
       "exit_without_report": "not RESULT_SUBMITTED: mark the order BLOCKED, do not accept artifacts, reissue or escalate (ORDER-8)",
       "host_actions_while_waiting": [
         "answer worker questions (Q-2)",

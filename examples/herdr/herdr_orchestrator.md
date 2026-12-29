@@ -94,6 +94,7 @@ git -C <worktree> log --oneline -1    # 작성자만: 커밋
 git --no-optional-locks -C <worktree> status --short; git --no-optional-locks -C <worktree> diff --stat HEAD    # 작성자만: 파일 변경
 ```
 
+- **시간 상한:** 신호 없이 확인이 `delegation.liveness.checks_before_asking_user`번 쌓이면 진척이 있어도 계속할지 사용자에게 묻는다. 어느 지시서인지, 얼마나 돌았는지, 최근에 무엇이 나아갔는지 보여 준다. BLOCKED로 적지 않고, 묻는 동안에도 워커를 멈추지 않고 확인을 이어 간다. 답이 없는 것은 멈추라는 뜻이 아니다. 계속하라고 하면 횟수를 다시 센다.
 - pane에 사용량·쿼터 한도 메시지(usage limit, quota exceeded, 429 등)가 보이면 heartbeat를 기다리지 않고 MODEL-6을 따른다.
   1. pane에서 직접 확인해 `task_record.quota_exhaustions`에 적는다. 15분 안에 풀린다고 나오면 기다렸다가 같은 설정으로 한 번 다시 띄운다.
   2. 아니면 아래 명령이 고른 대체 모델로 **새 pane**에 다음 revision을 띄우고 `task_record.model_fallbacks`에 적는다. 모드가 `ask`이거나 사용자가 프롬프트로 모델을 지정한 역할이면 먼저 묻는다. 구현자는 마지막 커밋 단위부터 이어 가고, 멈춘 pane의 커밋 안 된 변경은 수락하지 않는다.
