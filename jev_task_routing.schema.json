@@ -250,6 +250,7 @@
             "completion_signals",
             "heartbeat_interval_ms",
             "silent_checks_before_blocked",
+            "checks_before_asking_user",
             "exit_without_report",
             "host_actions_while_waiting",
             "host_actions_forbidden_while_waiting",
@@ -272,6 +273,10 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 10
+            },
+            "checks_before_asking_user": {
+              "type": "integer",
+              "minimum": 1
             },
             "exit_without_report": {
               "type": "string"
